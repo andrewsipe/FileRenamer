@@ -189,14 +189,13 @@ _SEMICOLON = r";"  # Preserved as separate token
 _DOLLAR = r"\$"  # Preserved as separate token (escaped for regex)
 _PERCENT = r"%"  # Preserved as separate token
 _AT = r"@"  # Preserved as separate token
-_PERIOD = r"\."  # Kept in place, no space either side ("Lto.Unicore", "No.1")
 
 _TOKEN_PATTERN = re.compile(
-    f"{_ACRONYM_BEFORE_CAMEL}|{_SINGLE_CAP_NUMBER}|{_DECIMAL_NUMBER}|{_CAPITALIZED_WORD}|{_ALL_CAPS_SEQUENCE}|{_SINGLE_UPPERCASE}|{_DIGITS}|{_AMPERSAND}|{_EXCLAMATION}|{_ASTERISK}|{_LEFT_PAREN}|{_LEFT_BRACE}|{_LEFT_BRACKET}|{_RIGHT_BRACKET}|{_RIGHT_BRACE}|{_QUESTION}|{_COMMA}|{_SEMICOLON}|{_DOLLAR}|{_PERCENT}|{_AT}|{_PERIOD}"
+    f"{_ACRONYM_BEFORE_CAMEL}|{_SINGLE_CAP_NUMBER}|{_DECIMAL_NUMBER}|{_CAPITALIZED_WORD}|{_ALL_CAPS_SEQUENCE}|{_SINGLE_UPPERCASE}|{_DIGITS}|{_AMPERSAND}|{_EXCLAMATION}|{_ASTERISK}|{_LEFT_PAREN}|{_LEFT_BRACE}|{_LEFT_BRACKET}|{_RIGHT_BRACKET}|{_RIGHT_BRACE}|{_QUESTION}|{_COMMA}|{_SEMICOLON}|{_DOLLAR}|{_PERCENT}|{_AT}"
 )
 
 # Character class constants for spacing rules
-NO_SPACE = {"*", "@", "'", "."}  # Apostrophe has no spacing (attaches to adjacent words)
+NO_SPACE = {"*", "@", "'"}  # Apostrophe has no spacing (attaches to adjacent words)
 LEADING_SPACE = {"(", "{", "["}
 TRAILING_SPACE = {"!", "?", ",", ";", ")", "]", "}"}
 SPECIAL_MONEY_PERCENT = {"$", "%"}
@@ -434,7 +433,9 @@ def format_pascal_words(value: str) -> str:
         return ""
 
     # Split at underscores and spaces (a name that already has spaces is not PascalCase) and drop empties
-    segments = [seg for seg in re.split(r"[_\s]+", value) if seg]
+    # A period is dropped and breaks words like a space ("Lto.UnicoreLab" -> "Lto Unicore Lab"), except inside a
+    # number ("1.2"), where it is a decimal point.
+    segments = [seg for seg in re.split(r"[_\s]+|(?<!\d)\.+|\.+(?!\d)", value) if seg]
 
     # Tokenize each segment and format tokens
     formatted_tokens = []

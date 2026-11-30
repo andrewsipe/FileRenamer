@@ -4,6 +4,16 @@ Font utility functions for validation and sanitization.
 
 Provides shared functions for validating PostScript names and sanitizing
 folder/filename strings for filesystem safety.
+
+Folders and filename stems are sanitized differently:
+
+- ``sanitize_folder_name`` is for directories. Spaces and forbidden characters
+  become ``_`` ("Sharp Type" -> "Sharp_Type"), and an empty name is "Unknown".
+- ``sanitize_filename_stem`` is for font filename stems. A single ``-`` is the
+  family/subfamily hinge (Family-Regular, Family-Variable), so it never adds a
+  hyphen: spaces are removed ("Foo Bar" -> "FooBar"), forbidden characters are
+  dropped, periods are removed, and hyphens and underscores already in the input are kept (a vendor
+  prefix such as "ABC_" stays). An empty name stays "".
 """
 
 import re
@@ -91,6 +101,35 @@ def sanitize_folder_name(name: str) -> str:
         sanitized = sanitized[:200]
 
     return sanitized
+
+
+_FORBIDDEN = r'[<>:"/\\|?*\x00-\x1f\x7f]'
+
+
+def sanitize_filename_stem(name: str) -> str:
+    """Make a font filename stem filesystem-safe without inventing delimiters.
+
+    Spaces are removed (a PascalCase join), forbidden and control characters are
+    dropped, and existing ``-`` and ``_`` are kept with runs collapsed to one and
+    none left at either end. Periods are removed anywhere ("Lto.Unicore" ->
+    "LtoUnicore"): a period mid-name reads as an extension to some tools. Empty input
+    returns "" (not "Unknown", which is for folders). Capped at 200 characters.
+
+    >>> sanitize_filename_stem("Foo Bar")
+    'FooBar'
+    >>> sanitize_filename_stem("Probe Display-Italic")
+    'ProbeDisplay-Italic'
+    >>> sanitize_filename_stem("ABC_Arizona Mix-Variable")
+    'ABC_ArizonaMix-Variable'
+    """
+    if not name or not name.strip():
+        return ""
+    stem = re.sub(_FORBIDDEN, "", name)
+    stem = re.sub(r"[\s.]+", "", stem)
+    stem = re.sub(r"_+", "_", stem)
+    stem = re.sub(r"-+", "-", stem)
+    stem = stem.strip("_-")
+    return stem[:200].rstrip("_-")
 
 
 def count_items_per_group(
