@@ -1,56 +1,94 @@
-# FontRenamer
+# FileRenamer
 
-**Version 0.11.1**
+**Version 0.11.1** · [Docs](https://andrewsipe.github.io/FileRenamer/)
 
-Rename font files from their own name tables, and keep the best copy when two fonts want the same name. Two smaller tools in the same package organize a collection into folders and remove exact duplicates.
+Font files often arrive with names like `font_final_2.otf` or `ABCD1234.ttf`, even though each font knows its own proper name. And once a collection grows, you end up with the same font saved three times under three names.
 
-Where it fits: run `fontrenamer --variable-only` after [Filename_Tools](https://github.com/andrewsipe/Filename_Tools) and before [FontNameID](https://github.com/andrewsipe/FontNameID) builds names from the filenames. The full order is on FontCore's [run order](https://andrewsipe.github.io/FontCore/run-order.html) page.
+`fontrenamer` renames each font file from the name stored inside it. When several files want the same name, it keeps the best copy and labels the rest. Two smaller tools come with it: `fontorganizer` sorts a collection into folders, and `fontdeduper` sets aside exact duplicates.
 
-Docs: <https://andrewsipe.github.io/FileRenamer/>
+## What it does
+
+- **Renames fonts from their own names**, so `font_final_2.otf` becomes `Probe-Bold.otf`.
+- **Keeps the best copy** when two files are the same font, judged by version, revision and how complete each one is. The others get `~001`, `~002`.
+- **Leaves real differences alone.** Fonts that share a name but differ in weight, slant or size aren't treated as copies.
+- **Names variable fonts one consistent way**, from the font's own tables.
+- **Sorts a collection into folders**, A to Z or by maker (`fontorganizer`).
+- **Finds exact duplicates** and moves them to a trash folder you can restore from (`fontdeduper`).
 
 ## Install
 
-Preferred: [uv](https://docs.astral.sh/uv/):
+You need [uv](https://docs.astral.sh/uv/), a small tool that installs Python command-line apps:
 
 ```bash
 uv tool install "git+https://github.com/andrewsipe/FileRenamer.git"
-# later: uv tool upgrade fontrenamer
 ```
 
-From a clone: `uv tool install --editable .` (edits take effect immediately).
+To update later, run `uv tool upgrade fontrenamer`. This installs all three commands.
 
-Requires Python 3.9+. FontCore is vendored in `FontCore/` (see `FontCore/VENDOR.md`); there is nothing else to install.
+## Try it safely
 
-## Commands
-
-| Command | What it does |
-|---|---|
-| `fontrenamer` | Rename fonts from the name table. Keeps the best copy when two fonts want the same name (see below). |
-| `fontorganizer` | Sort fonts into family / vendor folders, with filename, vendor and name filters. |
-| `fontdeduper` | Remove byte-for-byte duplicates (SHA256). |
-
-## Quick start
+fontrenamer renames your files in place, and fontorganizer moves them; neither keeps a backup. Work on a copy and preview first:
 
 ```bash
-fontrenamer /path/to/fonts -r -n      # preview, recursive
-fontrenamer /path/to/fonts -r         # rename for real
-fontrenamer /path/to/fonts -N typo    # name stem from nameIDs 16+17
-
-fontorganizer /path/to/fonts -n
-fontdeduper /path/to/fonts -r -n
+fontrenamer -n -r fonts/                   # preview the new names
+fontrenamer -r fonts/                      # rename
+fontrenamer --variable-only -r fonts/      # rename only the variable fonts
+fontdeduper -n -r fonts/                   # preview which duplicates would be set aside
 ```
 
-`-N` picks the filename stem: `ps` (nameID 6, default), `typo` (16+17), `full` (4), `legacy` (1+2), `uid` (3), or `best` (per file). `--show-quality` and `--explain-quality` show the scores behind a collision. Run any command with `--help` for the full list.
+fontdeduper only moves duplicates to a trash folder, so you can always get them back.
 
-## When two fonts want the same name
+## Part of a set of font tools
 
-`fontrenamer` and `fontorganizer` use one rule. First, are they copies of one font? Fonts that share a PostScript name but differ in weight, slant or size are not duplicates (the name is bad data, often a copyright line), so none of them is renamed to it and each keeps its own filename, with a warning. For real copies, the best one keeps the clean name and the rest get `~001`, `~002`:
+FileRenamer is one of a few small tools for collecting and cleaning up fonts. Each does one job, and they're meant to run in this order:
 
-1. the higher head revision;
-2. the higher version string (nameID 5);
+| Tool | What it does |
+|---|---|
+| [FontCatalyst](https://github.com/andrewsipe/FontCatalyst) | Turns web fonts (WOFF, WOFF2) back into fonts you can install |
+| [Filename_Tools](https://github.com/andrewsipe/Filename_Tools) | Tidies filenames into one pattern |
+| **FileRenamer** | Renames font files from the names inside them, and sets aside duplicates |
+| [FontNameID](https://github.com/andrewsipe/FontNameID) | Fixes the names inside the fonts |
+| [FontFixer](https://github.com/andrewsipe/FontFixer) | Fixes italic, bold and other technical settings |
+| [Ebrium](https://github.com/andrewsipe/Ebrium) | Evens out line spacing across a family |
+
+The [run order](https://andrewsipe.github.io/FontCore/run-order.html) page explains why. For variable fonts, [VarFontStudio](https://github.com/andrewsipe/VarFontStudio) is a Mac app for the step after these: planning instances and their names.
+
+## Reference
+
+### Where the new name comes from
+
+By default, the font's PostScript name. `-N` picks another source:
+
+| `-N` | Filename from |
+|---|---|
+| `ps` (default) | PostScript name (nameID 6) |
+| `typo` | Typographic family and style (nameIDs 16 and 17) |
+| `full` | Full name (nameID 4), spaces removed |
+| `legacy` | Family and style (nameIDs 1 and 2) |
+| `uid` | Unique ID (nameID 3), cleaned |
+| `best` | The first of these that works for each file; otherwise the filename is kept |
+
+A font whose PostScript name isn't valid is skipped unless you add `-ra`. If a run is interrupted, `fontrenamer --recover` puts back any file left under a temporary name.
+
+### Which copy keeps the name
+
+For real copies of one font, the best one keeps the name, decided in this order:
+
+1. the higher revision;
+2. the higher version (nameID 5);
 3. more glyphs, languages and OpenType features;
-4. the newer modification date, but only when the version is read and the same. A newer file date can come from a conversion of an older version, so it is never trusted on its own;
-5. the earlier file name, so the result does not depend on the order the files were found.
+4. the newer modification date, but only when the versions are the same;
+5. the earlier filename, so the result doesn't depend on the order the files were found.
+
+`--show-quality` shows each font's score, and `--explain-quality` says why one copy won.
+
+### Organizing and deduplicating
+
+`fontorganizer` moves fonts into folders (`sorted_fonts`, or `-o DIR`), renames each to its PostScript name, and puts fonts it can't read in `QUARANTINE`. `-vs` makes one folder per maker; `-vt`, `-nt` and `-ft` filter by vendor ID, name text or filename.
+
+`fontdeduper` compares files byte for byte. `-s oldest|newest|first` picks which copy stays, and `--compare-dirs KEEP INCOMING` removes from the second folder what the first already has.
+
+The [docs site](https://andrewsipe.github.io/FileRenamer/) has the details. Each command's `-h` lists its options.
 
 ## Development
 
@@ -58,4 +96,4 @@ fontdeduper /path/to/fonts -r -n
 uv pip install -e . pytest && pytest
 ```
 
-Refresh the vendored FontCore from a FontCore checkout: `python tools/vendor_fontcore.py sync ../FileRenamer`.
+The shared code in `FontCore/` is copied in from [FontCore](https://github.com/andrewsipe/FontCore); change it there, not here. Changes are listed in the [changelog](CHANGELOG.md).

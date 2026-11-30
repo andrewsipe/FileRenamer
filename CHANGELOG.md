@@ -40,22 +40,22 @@ FontCore 0.11.5 vendored (see `FontCore/VENDOR.md`).
 
 ## [0.8.2] - 2026-11-26
 
-FontCore 0.11.2 vendored: a locked weight word is written only when the filename states it. The name table and `usWeightClass` are no longer read for a weight, and there is no `Weight` placeholder (`Danfo-Variable` becomes `Danfo-CustomVariableUpright`). A locked `Regular` the filename states is still written.
+FontCore 0.11.2 vendored: a locked weight word is written only when the filename states it. The name table and `usWeightClass` are no longer read for a weight, and there is no `Weight` placeholder (`Probe-Variable` becomes `Probe-CustomVariableUpright`). A locked `Regular` the filename states is still written.
 
 ## [0.8.1] - 2026-11-26
 
-FontCore 0.11.1 vendored: a locked `Regular` is written as a weight word (`AugureStereoRegular-WidthVariable` is not `AugureStereo-WidthVariable`); `Normal` and `Roman` are not read as weights, and ID2 saying Regular is not evidence of one.
+FontCore 0.11.1 vendored: a locked `Regular` is written as a weight word (`ProbeRegular-WidthVariable` is not `Probe-WidthVariable`); `Normal` and `Roman` are not read as weights, and ID2 saying Regular is not evidence of one.
 
 ## [0.8.0] - 2026-11-26
 
 FontCore 0.11.0 vendored (see `FontCore/VENDOR.md`).
 
 ### Changed
-- Variable fonts are renamed to `Family{Optical}{Width}{Variant}{Weight}-{FreeExtras}Variable{Slope}` (for example `AugureStereoLight-WidthVariableUpright`): what is fixed goes in the family, the free extras sit left of Variable and a locked slope right of it. A font whose every axis is locked is renamed as a static font.
+- Variable fonts are renamed to `Family{Optical}{Width}{Variant}{Weight}-{FreeExtras}Variable{Slope}` (for example `ProbeLight-WidthVariableUpright`): what is fixed goes in the family, the free extras sit left of Variable and a locked slope right of it. A font whose every axis is locked is renamed as a static font.
 
 ## [0.7.2] - 2026-11-26
 
-FontCore 0.10.2 vendored: a locked `Regular` weight word is kept (`AugureStereo-VariableRegular` is no longer mistaken for a free weight), and is dropped only when the font has a free weight axis.
+FontCore 0.10.2 vendored: a locked `Regular` weight word is kept (`Probe-VariableRegular` is no longer mistaken for a free weight), and is dropped only when the font has a free weight axis.
 
 ## [0.7.1] - 2026-11-26
 
@@ -70,7 +70,7 @@ FontCore 0.10.0 vendored (see `FontCore/VENDOR.md`).
 
 ## [0.6.2] - 2026-11-25
 
-FontCore 0.9.2 vendored: a variable filename keeps its family part as written, so `BT_Avance-Variable` stays `BT_Avance-...` instead of becoming `BTAvance-...`.
+FontCore 0.9.2 vendored: a variable filename keeps its family part as written, so `AB_Probe-Variable` stays `AB_Probe-...` instead of becoming `ABProbe-...`.
 
 ## [0.6.1] - 2026-11-25
 
