@@ -1169,7 +1169,7 @@ QUICK START:
 
 COMMON TASKS:
   Find specific fonts:
-    %(prog)s /fonts/ -ft "Arial,Helvetica"    # Only process fonts starting with these names
+    %(prog)s /fonts/ -ft "Demo,Sample"    # Only process fonts starting with these names
     %(prog)s /fonts/ -vt "ADBE"               # Only Adobe fonts (vendor ID)
     %(prog)s /fonts/ -nt "Condensed"          # Find fonts with "Condensed" in their info
 
@@ -1238,7 +1238,7 @@ TIPS:
         "-ft",
         "--filename-term",
         metavar="NAMES",
-        help='Create folders for specific font names (e.g., "Arial,Helvetica,Times")',
+        help='Create folders for specific font names (e.g., "Demo,Sample,Specimen")',
     )
 
     # Filter options
@@ -1262,7 +1262,7 @@ TIPS:
         "-cs",
         "--case-sensitive",
         action="store_true",
-        help="Make searches case-sensitive (default: ArIaL matches Arial)",
+        help="Make searches case-sensitive (default: DeMo matches Demo)",
     )
 
     args = parser.parse_args()

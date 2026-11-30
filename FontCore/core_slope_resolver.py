@@ -286,7 +286,7 @@ def _pair(a: FontEvidence, b: FontEvidence) -> tuple[SlopeDecision, SlopeDecisio
 
 def _group(members: list) -> list:
     """Three or more files with one name: the Upright is the baseline, and each other file is Italic when it leans clearly
-    more than that baseline (Control's Upright, Italic and Cursive; ElmaTrio's Upright, Italic and Slanted)."""
+    more than that baseline (Control's Upright, Italic and Cursive; ProbeTrio's Upright, Italic and Slanted)."""
     names = ", ".join(Path(m.path).name for m in members[:4]) + (" ..." if len(members) > 4 else "")
 
     def flagged(why):

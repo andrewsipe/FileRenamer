@@ -134,7 +134,7 @@ def _sorted_terms_by_length(terms: set[str]) -> list[str]:
 def _starts_a_word(raw: str, start: int) -> bool:
     """True when ``raw[start:]`` begins a new word: a capital after a lowercase letter or digit,
     anything after a non-letter, or any position in an all-caps name. "Mix" must not lose its
-    "x", nor "Teletext" its "text"."""
+    "x", nor "Subtext" its "text"."""
     if start <= 0:
         return True
     prev, here = raw[start - 1], raw[start]
@@ -148,7 +148,7 @@ def _starts_a_word(raw: str, start: int) -> bool:
 def _peel_trailing_term(raw: str, terms: set[str]) -> tuple[str, Optional[str]]:
     """Remove the longest matching trailing term from PascalCase raw string.
 
-    A term is only peeled at a word boundary, so "Teletext" keeps its "text" and "Mix" its "x".
+    A term is only peeled at a word boundary, so "Subtext" keeps its "text" and "Mix" its "x".
     """
     for term in _sorted_terms_by_length(terms):
         if len(raw) <= len(term):
@@ -357,7 +357,7 @@ def parse_variable_filename(
     subfamily_width = _format_peeled_term(before_raw) if before_raw.strip() else None
 
     if subfamily_width:
-        # Check for weight misuse (AugureStereo-BoldVariable)
+        # Check for weight misuse (ProbeStereo-BoldVariable)
         width_words = subfamily_width.split()
         for w in width_words:
             if w in _WEIGHT_TERMS or w.lower() in {x.lower() for x in _WEIGHT_TERMS}:
@@ -455,7 +455,7 @@ def format_variable_filename(slots: VariableFilenameSlots) -> str:
     Examples:
         Probe-Variable
         ProbeDisplayCondensed-Variable3AxisItalic
-        RobotoFlex-Variable13Axis
+        WidgetFlex-Variable13Axis
     """
     if slots.family_text:
         left = slots.family_text.replace(" ", "")

@@ -234,8 +234,8 @@ def fmt_change(old_value: str, new_value: str) -> str:
     Format a change as old → new with visual emphasis on what changed.
 
     Example:
-        >>> fmt_change("Arial-Bold", "Helvetica-Bold")
-        "Arial-Bold → Helvetica-Bold"  # (with color: before=turquoise, after=magenta)
+        >>> fmt_change("Demo-Bold", "Sample-Bold")
+        "Demo-Bold → Sample-Bold"  # (with color: before=turquoise, after=magenta)
     """
     if RICH_AVAILABLE:
         return f"[value.before]{old_value}[/value.before] {ARROW} [value.after]{new_value}[/value.after]"

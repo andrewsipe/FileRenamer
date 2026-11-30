@@ -47,8 +47,8 @@ def test_a_variable_font_gets_its_house_name_in_a_real_rename(tmp_path):
 
 
 def test_the_family_text_of_the_original_filename_survives_the_temp_rename(tmp_path):
-    _font(tmp_path / "BT_Avance-Variable.ttf", variable=True, family="BT Avance", axes=(("wght", 100, 400, 900), ("wdth", 75, 100, 125)))
-    assert _rename(tmp_path) == ["BT_Avance-WidthVariableUpright.ttf"]
+    _font(tmp_path / "AB_Mockup-Variable.ttf", variable=True, family="AB Mockup", axes=(("wght", 100, 400, 900), ("wdth", 75, 100, 125)))
+    assert _rename(tmp_path) == ["AB_Mockup-WidthVariableUpright.ttf"]
 
 
 def test_a_mixed_folder_renames_both_kinds(tmp_path):

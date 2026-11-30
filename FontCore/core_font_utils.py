@@ -111,16 +111,16 @@ def sanitize_filename_stem(name: str) -> str:
 
     Spaces are removed (a PascalCase join), forbidden and control characters are
     dropped, and existing ``-`` and ``_`` are kept with runs collapsed to one and
-    none left at either end. Periods are removed anywhere ("Lto.Unicore" ->
-    "LtoUnicore"): a period mid-name reads as an extension to some tools. Empty input
+    none left at either end. Periods are removed anywhere ("Acme.Sans" ->
+    "AcmeSans"): a period mid-name reads as an extension to some tools. Empty input
     returns "" (not "Unknown", which is for folders). Capped at 200 characters.
 
     >>> sanitize_filename_stem("Foo Bar")
     'FooBar'
     >>> sanitize_filename_stem("Probe Display-Italic")
     'ProbeDisplay-Italic'
-    >>> sanitize_filename_stem("ABC_Arizona Mix-Variable")
-    'ABC_ArizonaMix-Variable'
+    >>> sanitize_filename_stem("AB_Doodad Mix-Variable")
+    'AB_DoodadMix-Variable'
     """
     if not name or not name.strip():
         return ""
@@ -149,10 +149,10 @@ def count_items_per_group(
         Dictionary mapping keys to counts
 
     Example:
-        >>> fonts = [Font(family="Arial"), Font(family="Arial"), Font(family="Helvetica")]
+        >>> fonts = [Font(family="Demo"), Font(family="Demo"), Font(family="Sample")]
         >>> counts = count_items_per_group(fonts, lambda f: f.family)
         >>> counts
-        {'Arial': 2, 'Helvetica': 1}
+        {'Demo': 2, 'Sample': 1}
     """
     counts: Dict[K, int] = defaultdict(int)
     for item in items:
@@ -164,7 +164,7 @@ def count_items_per_group(
 
 def format_name_with_count(name: str, count: int) -> str:
     """
-    Format a name with a count suffix (e.g., "Helvetica (12)").
+    Format a name with a count suffix (e.g., "Sample (12)").
 
     Args:
         name: Base name
@@ -174,7 +174,7 @@ def format_name_with_count(name: str, count: int) -> str:
         Formatted name with count
 
     Example:
-        >>> format_name_with_count("Helvetica", 12)
-        'Helvetica (12)'
+        >>> format_name_with_count("Sample", 12)
+        'Sample (12)'
     """
     return f"{name} ({count})"

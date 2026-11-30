@@ -4,7 +4,7 @@ core_filename_parts_parser: Split font filename strings into Family/Subfamily an
 Goals:
 - Split input at the first hyphen into family and subfamily raw parts.
 - Convert each raw part from PascalCase into human-readable words, keeping all-caps runs
-  together when they are not followed by a lowercase (e.g., "KWAKGrotesk" -> "KWAK Grotesk").
+  together when they are not followed by a lowercase (e.g., "ACMEGrotesk" -> "ACME Grotesk").
 - Underscores act as additional breakpoint separators alongside PascalCase boundaries
   (e.g., "ABC_EFGRegular" -> "ABC EFG Regular").
 - Segments starting with lowercase preserve their original casing (e.g., "oook-Regular" -> "oook Regular").
@@ -14,15 +14,15 @@ Goals:
 This module is designed to be imported by other name-related scripts.
 
 Examples (doctests):
->>> format_pascal_words("QueenSansExtra")
-'Queen Sans Extra'
->>> split_family_subfamily("QueenSansExtra-ExtralightItalic")
-('Queen Sans Extra', 'Extralight Italic')
->>> family_from_filename("KWAKGrotesk-ExtraBold")
-'KWAK Grotesk'
->>> parse_filename("QueenSansExtra-ExtralightItalic").family
-'Queen Sans Extra'
->>> parse_filename("QueenSansExtra-ExtralightItalic").subfamily
+>>> format_pascal_words("ProbeSansExtra")
+'Probe Sans Extra'
+>>> split_family_subfamily("ProbeSansExtra-ExtralightItalic")
+('Probe Sans Extra', 'Extralight Italic')
+>>> family_from_filename("ACMEGrotesk-ExtraBold")
+'ACME Grotesk'
+>>> parse_filename("ProbeSansExtra-ExtralightItalic").family
+'Probe Sans Extra'
+>>> parse_filename("ProbeSansExtra-ExtralightItalic").subfamily
 'Extralight Italic'
 
 Edge cases:
@@ -58,8 +58,8 @@ Digit-lowercase merging:
 '35mm'
 >>> format_pascal_words("10px")
 '10px'
->>> split_family_subfamily("OTMissouri-35mm")
-('OT Missouri', '35mm')
+>>> split_family_subfamily("OTSample-35mm")
+('OT Sample', '35mm')
 >>> format_pascal_words("35mm50px")
 '35mm 50px'
 
@@ -70,14 +70,14 @@ Ampersand and single uppercase letters:
 ('Fit U & lc', 'Extra Wide')
 >>> format_pascal_words("Condensed&Wide")
 'Condensed & Wide'
->>> split_family_subfamily("Cougar-Condensed&SuperWide")
-('Cougar', 'Condensed & Super Wide')
+>>> split_family_subfamily("Gizmo-Condensed&SuperWide")
+('Gizmo', 'Condensed & Super Wide')
 
 CFF2 extension handling (internal format info is ignored):
->>> split_family_subfamily("Helvetica-Regular.CFF2.otf")
-('Helvetica', 'Regular')
->>> split_family_subfamily("Arial-Bold.CFF2.ttf")
-('Arial', 'Bold')
+>>> split_family_subfamily("Sample-Regular.CFF2.otf")
+('Sample', 'Regular')
+>>> split_family_subfamily("Demo-Bold.CFF2.ttf")
+('Demo', 'Bold')
 
 Exclamation point handling (trailing space when followed by content):
 >>> format_pascal_words("Font!Name")
@@ -159,7 +159,7 @@ from FontCore.core_font_style_dictionaries import (
 # 1. Acronym runs before CamelCase: "XMLHttp" -> "XML", "Http"
 # 2. Single capital + number (not preceded by capital): "G1", "H2", "B1.2.3" -> kept together
 # 3. Decimal numbers: "0.1", "1.2", "2.3" -> preserved with period
-# 4. Standard capitalized words: "QueenSans" -> "Queen", "Sans"
+# 4. Standard capitalized words: "ProbeSans" -> "Queen", "Sans"
 # 5. All-caps tokens: "ABCD" -> "ABCD"
 # 6. Numeric sequences: "UI2Kit" -> "UI", "2", "Kit"
 # 7. Special characters: "&", "!", "*", "(", "{", "[", "]", "}", "?", ",", ";", "$", "%", "@" are preserved as separate tokens
@@ -172,7 +172,7 @@ _SINGLE_CAP_NUMBER = (
 _DECIMAL_NUMBER = r"\d+(?:\.\d+)+"  # 0.1, 1.2, 1.2.3, 2.3.4.5
 # Capitalized word, non-greedy to stop before capital, single-cap-number, digit, or special characters
 _CAPITALIZED_WORD = r"[A-Z]?[a-z]+?(?=[A-Z]|(?<![A-Z])[A-Z]\d|\d|[&!*(){}\[\]?,;$\-%@'.]|$)"  # Queen, Sans, ttp (stops before capital+number, digits, or special characters including apostrophe
-_ALL_CAPS_SEQUENCE = r"[A-Z]{2,}"  # KWAK, UI (but not single letters like "R")
+_ALL_CAPS_SEQUENCE = r"[A-Z]{2,}"  # ACME, UI (but not single letters like "R")
 _SINGLE_UPPERCASE = r"[A-Z]"  # Single uppercase letter (e.g., "U" in "FitU&lc")
 _DIGITS = r"\d+"  # 2, 10, 123
 _AMPERSAND = r"&"  # Preserved as separate token
@@ -209,7 +209,7 @@ def sanitize_forbidden_characters(name: str) -> str:
 def _normalize_basename(input_name: str, strip_extension: bool = True) -> str:
     """Convert input to a bare filename optionally without extension.
 
-    Strips .CFF2 from filenames like 'Helvetica-Regular.CFF2.otf' before processing,
+    Strips .CFF2 from filenames like 'Sample-Regular.CFF2.otf' before processing,
     treating it as internal information only.
     """
     candidate = os.path.basename(input_name)
@@ -231,7 +231,7 @@ def tokenize_pascal_case(value: str) -> List[str]:
     """Tokenize a PascalCase or MixedCase string into component tokens.
 
     Uses rules that keep consecutive capitals together when not followed by a lowercase
-    letter, so "KWAKGrotesk" -> ["KWAK", "Grotesk"].
+    letter, so "ACMEGrotesk" -> ["ACME", "Grotesk"].
 
     Preserves all characters not explicitly matched by patterns, including unicode
     and special characters like apostrophes.
@@ -263,7 +263,7 @@ def tokenize_pascal_case(value: str) -> List[str]:
 def _format_token(token: str) -> str:
     """Format a single token for display.
 
-    All-uppercase tokens are preserved (e.g., "UI", "KWAK").
+    All-uppercase tokens are preserved (e.g., "UI", "ACME").
     All-lowercase tokens are preserved (e.g., "lc", "px").
     Single capital + number patterns (G1, V1, B1.2.3) preserve their original casing.
     Special characters are preserved as-is.
@@ -422,7 +422,7 @@ def apply_spacing_rules(
 def format_pascal_words(value: str) -> str:
     """Convert a PascalCase/mixed string into space-separated words.
 
-    Example: "QueenSansExtra" -> "Queen Sans Extra".
+    Example: "ProbeSansExtra" -> "Probe Sans Extra".
     Acronym runs are preserved: "UIUXKit" -> "UIUX Kit".
     Underscores and spaces act as additional breakpoint separators: "ABC_EFGRegular" -> "ABC EFG Regular".
     Segments starting with lowercase preserve their original casing: "oook-Regular" -> "oook Regular".
@@ -433,7 +433,7 @@ def format_pascal_words(value: str) -> str:
         return ""
 
     # Split at underscores and spaces (a name that already has spaces is not PascalCase) and drop empties
-    # A period is dropped and breaks words like a space ("Lto.UnicoreLab" -> "Lto Unicore Lab"), except inside a
+    # A period is dropped and breaks words like a space ("Acme.SansLab" -> "Acme Sans Lab"), except inside a
     # number ("1.2"), where it is a decimal point.
     segments = [seg for seg in re.split(r"[_\s]+|(?<!\d)\.+|\.+(?!\d)", value) if seg]
 
