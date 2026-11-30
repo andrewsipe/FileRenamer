@@ -1,10 +1,12 @@
 # FontRenamer
 
-**Version 0.4.1**
+**Version 0.11.1**
 
 Rename font files from their own name tables, and keep the best copy when two fonts want the same name. Two smaller tools in the same package organize a collection into folders and remove exact duplicates.
 
-Typical pipeline: clean filenames ([Filename_Tools](https://github.com/andrewsipe/Filename_Tools)) → fix name-table metadata ([FontNameID](https://github.com/andrewsipe/FontNameID)) → **fontrenamer** → `fontorganizer`.
+Where it fits: run `fontrenamer --variable-only` after [Filename_Tools](https://github.com/andrewsipe/Filename_Tools) and before [FontNameID](https://github.com/andrewsipe/FontNameID) builds names from the filenames. The full order is on FontCore's [run order](https://andrewsipe.github.io/FontCore/run-order.html) page.
+
+Docs: <https://andrewsipe.github.io/FileRenamer/>
 
 ## Install
 

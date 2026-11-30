@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Renaming · FileRenamer</title>
+  <meta name="description" content="Where fontrenamer gets the new name, and which copy keeps it." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Sora:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="brand" href="index.html">FileRenamer <span>docs</span></a>
+      <nav class="nav" aria-label="Primary">
+        <a href="index.html">Home</a>
+        <a href="renaming.html" aria-current="page">Renaming</a>
+        <a href="organize.html">Organize and dedupe</a>
+      </nav>
+      <a class="github-link" href="https://github.com/andrewsipe/FileRenamer">GitHub</a>
+    </div>
+  </header>
+
+  <main>
+    <p class="meta">How it works</p>
+    <h1>Renaming</h1>
+    <p class="lede">Each font is renamed from a name it already carries. By default that is its PostScript name (nameID 6), so <code>Probe-Bold</code> becomes <code>Probe-Bold.otf</code>.</p>
+
+    <h2>Choosing the name</h2>
+    <table>
+      <thead><tr><th><code>-N</code></th><th>Filename from</th></tr></thead>
+      <tbody>
+        <tr><td><code>ps</code> (default)</td><td>PostScript name (nameID 6)</td></tr>
+        <tr><td><code>typo</code></td><td>Typographic family and style (nameIDs 16 and 17)</td></tr>
+        <tr><td><code>full</code></td><td>Full name (nameID 4), spaces removed</td></tr>
+        <tr><td><code>legacy</code></td><td>Family and style (nameIDs 1 and 2)</td></tr>
+        <tr><td><code>uid</code></td><td>Unique ID (nameID 3), cleaned</td></tr>
+        <tr><td><code>best</code></td><td>The first of typo, ps, uid, full and legacy that works for each file; otherwise the filename is kept</td></tr>
+      </tbody>
+    </table>
+    <p>A font whose PostScript name is not valid is skipped unless you pass <code>-ra</code>.</p>
+
+    <h2>Variable fonts</h2>
+    <p>
+      Variable fonts get the house form, <code>Family-{Extras}Variable{Slope}</code>, built from the filename and the font's tables
+      rather than from the name records alone. Whether the slope is free, Upright or Italic comes from the font's tables,
+      decided the same way in every tool.
+    </p>
+    <pre><code>fontrenamer --variable-only -n -r fonts/   # rename only the variable fonts</code></pre>
+    <p>
+      Use <code>--variable-only</code> on a mixed folder whose static filenames are already set. The full form is on FontCore's
+      <a href="https://andrewsipe.github.io/FontCore/naming-rules.html">naming rules</a> page.
+    </p>
+    <div class="callout">
+      <strong>It follows the tables.</strong> If you renamed a font Upright by hand but its tables say Italic, fontrenamer will name it
+      Italic again. Fix the tables first, or keep that font out of the run.
+    </div>
+
+    <h2>When two fonts want the same name</h2>
+    <p>
+      Fonts that share a name but differ in weight, slant or size are not copies; the name is bad data, so none of them gets it and
+      each keeps its filename, with a warning. For real copies, the best one keeps the name and the rest get <code>~001</code>, <code>~002</code>:
+    </p>
+    <ol>
+      <li>the higher head revision;</li>
+      <li>the higher version string (nameID 5);</li>
+      <li>more glyphs, languages and OpenType features;</li>
+      <li>the newer modification date, but only when the versions are the same;</li>
+      <li>the earlier filename, so the result doesn't depend on the order the files were found.</li>
+    </ol>
+    <p><code>--show-quality</code> shows each font's score; <code>--explain-quality</code> says why one copy won.</p>
+
+    <h2>If a run is interrupted</h2>
+    <p>Renames go through a temporary name. <code>fontrenamer --recover</code> restores any file left under one.</p>
+  </main>
+
+  <footer class="site-footer">
+    <a href="https://github.com/andrewsipe/FileRenamer">andrewsipe/FileRenamer</a>
+    · static Pages site from the <code>docs/</code> folder on <code>main</code>
+  </footer>
+</body>
+</html>

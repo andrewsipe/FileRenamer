@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Organize and dedupe · FileRenamer</title>
+  <meta name="description" content="fontorganizer and fontdeduper." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Sora:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="brand" href="index.html">FileRenamer <span>docs</span></a>
+      <nav class="nav" aria-label="Primary">
+        <a href="index.html">Home</a>
+        <a href="renaming.html">Renaming</a>
+        <a href="organize.html" aria-current="page">Organize and dedupe</a>
+      </nav>
+      <a class="github-link" href="https://github.com/andrewsipe/FileRenamer">GitHub</a>
+    </div>
+  </header>
+
+  <main>
+    <p class="meta">The other two tools</p>
+    <h1>Organize and dedupe</h1>
+
+    <h2>fontorganizer</h2>
+    <p>Sorts fonts into folders, alphabetically by default, and renames each one to its PostScript name. Fonts it can't read go to a <code>QUARANTINE</code> folder.</p>
+    <div class="callout warn">
+      <strong>Moves your files.</strong> Fonts are moved into the output folder (<code>sorted_fonts</code> unless you pass <code>-o</code>) and renamed, with no backup. Preview with <code>-n</code>.
+    </div>
+    <pre><code>fontorganizer -n fonts/          # preview, A to Z folders
+fontorganizer -vs fonts/         # one folder per vendor</code></pre>
+    <table>
+      <thead><tr><th>Option</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>-vs</code></td><td>One folder per vendor.</td></tr>
+        <tr><td><code>-ft "A,B"</code></td><td>Folders for these filename starts.</td></tr>
+        <tr><td><code>-vt ADBE</code></td><td>Only fonts with this vendor ID. Add <code>!</code> for an exact match.</td></tr>
+        <tr><td><code>-nt TEXT</code></td><td>Only fonts with this text anywhere in their name records.</td></tr>
+        <tr><td><code>-cs</code></td><td>Make the filters case-sensitive.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>fontdeduper</h2>
+    <p>Finds files that are byte-for-byte identical and moves all but one to a trash folder, so you can get them back.</p>
+    <pre><code>fontdeduper -n -r fonts/                          # preview
+fontdeduper --compare-dirs keep/ incoming/ -r      # remove from incoming/ what keep/ already has</code></pre>
+    <p>Which copy stays: <code>-s oldest</code> (the default, oldest creation time), <code>newest</code> (newest change) or <code>first</code> (first alphabetically).</p>
+  </main>
+
+  <footer class="site-footer">
+    <a href="https://github.com/andrewsipe/FileRenamer">andrewsipe/FileRenamer</a>
+    · static Pages site from the <code>docs/</code> folder on <code>main</code>
+  </footer>
+</body>
+</html>
