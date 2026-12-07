@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- A variable italic whose upright isn't in the run keeps its Italic word when its filename and names say Italic and it leans like the italics its family pairs with uprights in the same folder. A gentle italic of four or five degrees used to measure too flat to stay Italic on its own and was named Upright. Same FontCore decision as FontFixer.
+
 ## [0.11.1] - 2026-11-27
 
 ### Fixed

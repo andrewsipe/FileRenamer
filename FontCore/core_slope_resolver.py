@@ -8,7 +8,9 @@ Two passes, read-only:
 1. Upright is the safe assumption. Every font is grouped with the others that share its name once the slope words
    (Italic, Oblique, Slanted, Upright, Roman, Regular) are taken out, plus the same axes. A font that has no partner stays
    Upright, unless the tables positively say Italic (a STAT ``ital`` value of 1, or the filename, flags, names and the
-   measured lean all agree).
+   measured lean all agree), or its family shows what its italics look like: when the filename and names say Italic and
+   it leans like the italics its family pairs with uprights in the same folder, rather than like those uprights, it is
+   an Italic whose Upright is not in this run.
 2. A group of exactly two is a pair, and one of them is the Italic. STAT decides first, then the measured lean of the
    outlines (the one that leans more, in either direction, by at least ``LEAN_MARGIN`` degrees), then the filename, names
    and flags. When the evidence conflicts, or nothing separates the two, both stay Upright and the pair is flagged for a
@@ -52,6 +54,7 @@ class FontEvidence:
     free_slope: bool = False  # a free ital or slnt axis: both slopes in one file
     error: Optional[str] = None
     name: Optional[str] = None  # the filename the font is judged by (its real name when the file sits under a temporary one)
+    family: Optional[str] = None  # the folder and the typographic family (ID16, else ID1): wider than ``key``, one per family
 
 
 @dataclass(frozen=True)
@@ -108,6 +111,11 @@ def _lean_of(font: Any) -> Optional[float]:
     return abs(shape) if shape is not None else None
 
 
+def _family_of(path: str, family_name: Optional[str]) -> Optional[str]:
+    squashed = re.sub(r"[^a-z0-9]", "", (family_name or "").lower())
+    return f"{Path(path).parent}|{squashed}" if squashed else None
+
+
 def gather_evidence(path: str, name: Optional[str] = None) -> FontEvidence:
     """Read one font. A font that cannot be read comes back with ``error`` set. ``name`` is the filename it should be judged
     by when the file sits under another name for now (a rename's temporary name)."""
@@ -145,6 +153,7 @@ def gather_evidence(path: str, name: Optional[str] = None) -> FontEvidence:
             glyphs=font["maxp"].numGlyphs if "maxp" in font else 0,
             free_slope=free,
             name=Path(name or path).name,
+            family=_family_of(path, name_table.getDebugName(16) or name_table.getDebugName(1)),
         )
     except Exception as exc:  # unreadable or damaged: say so, go on
         return FontEvidence(path=path, key=family_key(path, (), name), error=f"{type(exc).__name__}: {exc}", name=Path(name or path).name)
@@ -214,6 +223,46 @@ def _lone(e: FontEvidence) -> SlopeDecision:
             reasons.append(f"the outlines lean {e.lean:g} degrees: Upright with a slant, or an Italic without its Upright?"
                            if e.lean is not None else "the outlines cannot be measured, so the italic claims are not overruled")
     return _decision(e, "upright", "high" if (not claims or not review) else "medium", "lone", reasons, review)
+
+
+def _median(values: list) -> float:
+    values = sorted(values)
+    mid = len(values) // 2
+    return values[mid] if len(values) % 2 else (values[mid - 1] + values[mid]) / 2
+
+
+def _italics_of_the_family(decisions: dict, by_path: dict) -> dict:
+    """Re-decide a lone font the safe default made Upright when its family shows what its italics look like.
+
+    The outlines of a gentle italic (a sloped roman of four or five degrees) can measure under ``LONE_ITALIC_LEAN``, the
+    same as a script, so on its own such a font cannot be told from one. Its family can tell them apart: the italics it
+    pairs with uprights in the same folder are measured the same way. A lone font whose filename and names say Italic,
+    that STAT does not call upright, and that leans like those italics rather than like their uprights is an Italic whose
+    Upright is not in this run. The flags are not asked: an earlier run may have cleared them on this very rule."""
+    from FontCore.core_slant_measure import UPRIGHT_LIMIT
+
+    italics: dict = {}
+    uprights: dict = {}
+    for d in decisions.values():
+        e = by_path.get(d.path)
+        if d.role not in ("pair", "group") or d.review or e is None or e.family is None or e.lean is None:
+            continue
+        (italics if d.slope == "italic" else uprights).setdefault(e.family, []).append(e.lean)
+    out = dict(decisions)
+    for path, d in decisions.items():
+        e = by_path.get(path)
+        if (d.role != "lone" or d.slope != "upright" or e is None or e.family not in italics or e.family not in uprights
+                or e.lean is None or e.lean < UPRIGHT_LIMIT or e.filename != "italic" or not e.names_italic
+                or e.stat == "upright"):
+            continue
+        it, up = _median(italics[e.family]), _median(uprights[e.family])
+        if abs(e.lean - it) >= abs(e.lean - up):
+            continue
+        out[path] = _decision(e, "italic", "medium", "lone", [
+            "no partner in this run, but its filename and names say italic",
+            f"it leans {e.lean:g} degrees, like the italics of its family ({it:g}) and not their uprights ({up:g})",
+        ])
+    return out
 
 
 def _word(e: FontEvidence) -> str:
@@ -377,6 +426,7 @@ def resolve_slopes(evidence: Iterable[FontEvidence], overrides: Optional[list] =
         else:
             for d in _group(members):
                 out[d.path] = d
+    out = _italics_of_the_family(out, by_path)
     return _apply_overrides(list(out.values()), by_path, load_overrides() if overrides is None else overrides)
 
 
