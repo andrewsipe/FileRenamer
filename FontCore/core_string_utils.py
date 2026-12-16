@@ -65,12 +65,12 @@ def normalize_empty(value: Optional[str]) -> Optional[str]:
         None if empty/whitespace, stripped string otherwise
 
     Examples:
-        >>> normalize_empty(None)
-        None
-        >>> normalize_empty("")
-        None
-        >>> normalize_empty("   ")
-        None
+        >>> normalize_empty(None) is None
+        True
+        >>> normalize_empty("") is None
+        True
+        >>> normalize_empty("   ") is None
+        True
         >>> normalize_empty("  content  ")
         'content'
     """
@@ -143,8 +143,8 @@ def coalesce(*values: Optional[str]) -> Optional[str]:
         'first'
         >>> coalesce("", "   ", "second", "third")
         'second'
-        >>> coalesce(None, "", "  ")
-        None
+        >>> coalesce(None, "", "  ") is None
+        True
     """
     for value in values:
         if not is_empty(value):

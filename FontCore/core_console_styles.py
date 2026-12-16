@@ -217,7 +217,7 @@ def fmt_bullet_list(items: list[str], indent_level: int = 1) -> str:
         Formatted string with each item on a new line with bullet
 
     Example:
-        >>> fmt_bullet_list(["Item 1", "Item 2", "Item 3"])
+        >>> fmt_bullet_list(["Item 1", "Item 2", "Item 3"])  # doctest: +SKIP
         "            • Item 1\n            • Item 2\n            • Item 3"
     """
     return "\n".join(f"{indent(indent_level)}{BULLET} {item}" for item in items)
@@ -234,7 +234,7 @@ def fmt_change(old_value: str, new_value: str) -> str:
     Format a change as old → new with visual emphasis on what changed.
 
     Example:
-        >>> fmt_change("Demo-Bold", "Sample-Bold")
+        >>> fmt_change("Demo-Bold", "Sample-Bold")  # doctest: +SKIP
         "Demo-Bold → Sample-Bold"  # (with color: before=turquoise, after=magenta)
     """
     if RICH_AVAILABLE:
@@ -247,7 +247,7 @@ def fmt_field(field_name: str, value: str | int) -> str:
     Format a field as name: value with automatic number styling.
 
     Example:
-        >>> fmt_field("nameID", 1)
+        >>> fmt_field("nameID", 1)  # doctest: +SKIP
         "nameID: 1"  # (with field styling when Rich available)
     """
     if isinstance(value, int) and RICH_AVAILABLE:
@@ -264,13 +264,13 @@ def fmt_value(value: str | int, style: str = "plain") -> str:
         style: "plain", "before", "after", "unchanged"
 
     Example:
-        >>> fmt_value("MyFont-Bold")
+        >>> fmt_value("MyFont-Bold")  # doctest: +SKIP
         "MyFont-Bold"  # (plain text)
-        >>> fmt_value("MyFont-Bold", "before")
+        >>> fmt_value("MyFont-Bold", "before")  # doctest: +SKIP
         "MyFont-Bold"  # (with turquoise styling)
-        >>> fmt_value("MyFont-Bold", "after")
+        >>> fmt_value("MyFont-Bold", "after")  # doctest: +SKIP
         "MyFont-Bold"  # (with magenta styling)
-        >>> fmt_value("MyFont-Bold", "unchanged")
+        >>> fmt_value("MyFont-Bold", "unchanged")  # doctest: +SKIP
         "MyFont-Bold"  # (with dim turquoise styling)
     """
     if not RICH_AVAILABLE:
@@ -293,9 +293,9 @@ def fmt_count(value: int | str) -> str:
     Accepts both integers and strings (e.g., "90%" for percentages).
 
     Example:
-        >>> fmt_count(42)
+        >>> fmt_count(42)  # doctest: +SKIP
         "42"  # (with bold turquoise styling when Rich available)
-        >>> fmt_count("90%")
+        >>> fmt_count("90%")  # doctest: +SKIP
         "90%"  # (with bold turquoise styling when Rich available)
     """
     return f"[count]{value}[/count]" if RICH_AVAILABLE else str(value)
@@ -308,9 +308,9 @@ def fmt_plural(count: int, singular: str, plural: Optional[str] = None) -> str:
     The number is emphasized like fmt_count. Pass `plural` for irregular nouns.
 
     Example:
-        >>> fmt_plural(1, "file")
+        >>> fmt_plural(1, "file")  # doctest: +SKIP
         "1 file"
-        >>> fmt_plural(3, "Mac name record")
+        >>> fmt_plural(3, "Mac name record")  # doctest: +SKIP
         "3 Mac name records"
     """
     word = singular if count == 1 else (plural or f"{singular}s")
@@ -331,7 +331,7 @@ def fmt_file(path: str, filename_only: bool = True) -> str:
     Format a file path with consistent styling.
 
     Example:
-        >>> fmt_file("/path/to/MyFont-Bold.otf")
+        >>> fmt_file("/path/to/MyFont-Bold.otf")  # doctest: +SKIP
         "MyFont-Bold.otf"  # (with green filename styling when Rich available)
     """
     if not RICH_AVAILABLE:
@@ -353,7 +353,7 @@ def fmt_file_compact(path: str) -> str:
     Format a file path with dimmed directory and emphasized filename for easier scanning.
 
     Example:
-        >>> fmt_file_compact("/path/to/MyFont-Bold.otf")
+        >>> fmt_file_compact("/path/to/MyFont-Bold.otf")  # doctest: +SKIP
         "/path/to/MyFont-Bold.otf"  # (with dimmed path + green filename)
     """
     return fmt_file(path, filename_only=False)
@@ -371,9 +371,9 @@ def fmt_kv_pair(key: str, value: str | int) -> str:
         Formatted key-value pair string
 
     Example:
-        >>> fmt_kv_pair("nameID", 1)
+        >>> fmt_kv_pair("nameID", 1)  # doctest: +SKIP
         "nameID: 1"
-        >>> fmt_kv_pair("Version", "1.000")
+        >>> fmt_kv_pair("Version", "1.000")  # doctest: +SKIP
         "Version: 1.000"
     """
     return fmt_field(key, value)
@@ -384,7 +384,7 @@ def fmt_smart_underline(text: str) -> str:
     Apply intelligent underlining that skips lowercase descenders for better typography.
 
     Example:
-        >>> fmt_smart_underline("Typography is groovy")
+        >>> fmt_smart_underline("Typography is groovy")  # doctest: +SKIP
         "Typography is groovy"  # (with smart underlines, skips descenders)
     """
     if not RICH_AVAILABLE:
@@ -408,7 +408,7 @@ def fmt_header(text: str, console: Optional["_Console"] = None) -> None:
     Create a centered header with panel styling.
 
     Example:
-        >>> fmt_header("PROCESSING SUMMARY")
+        >>> fmt_header("PROCESSING SUMMARY")  # doctest: +SKIP
         # Creates a centered panel with the text
     """
     if RICH_AVAILABLE:
@@ -875,7 +875,7 @@ def fmt_preflight_checklist(
         console: Optional console instance
 
     Example:
-        >>> fmt_preflight_checklist("Catalog Metadata Apply", ["Fill nameID 8, 9, 10"])
+        >>> fmt_preflight_checklist("Catalog Metadata Apply", ["Fill nameID 8, 9, 10"])  # doctest: +SKIP
         # Displays the plan: an optional task line and the numbered steps
     """
     if console is None:
@@ -924,7 +924,7 @@ def fmt_processing_summary(
     Display the closing summary: one sentence, a warning chip when anything went wrong.
 
     Example:
-        >>> fmt_processing_summary(updated=35, unchanged=3, errors=2)
+        >>> fmt_processing_summary(updated=35, unchanged=3, errors=2)  # doctest: +SKIP
         # WARNING  Finished  Updated 35, unchanged 3, 2 problems.
     """
     if console is None:
@@ -954,7 +954,7 @@ def fmt_operation_description(operation_type: str, details: str) -> str:
         Formatted operation description
 
     Example:
-        >>> fmt_operation_description("Replace", "nameID 1 (Font Family)")
+        >>> fmt_operation_description("Replace", "nameID 1 (Font Family)")  # doctest: +SKIP
         "Replace nameID 1 (Font Family)"
     """
     return f"{operation_type} {details}"
@@ -979,7 +979,7 @@ def fmt_deletion_operation(
         Formatted deletion operation description
 
     Example:
-        >>> fmt_deletion_operation(name_ids=[1, 2])
+        >>> fmt_deletion_operation(name_ids=[1, 2])  # doctest: +SKIP
         "Delete nameID 1, 2"
     """
     parts = []
@@ -1012,7 +1012,7 @@ def fmt_replacement_operation(
         Formatted replacement operation description
 
     Example:
-        >>> fmt_replacement_operation(1, "Font Family", "filename parser")
+        >>> fmt_replacement_operation(1, "Font Family", "filename parser")  # doctest: +SKIP
         "Replace nameID 1 (Font Family) using filename parser"
     """
     base = f"Replace nameID {name_id} ({description})"

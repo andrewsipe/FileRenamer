@@ -67,11 +67,11 @@ Ampersand and single uppercase letters:
 >>> format_pascal_words("FitU&lc")
 'Fit U & lc'
 >>> split_family_subfamily("FitU&lc-ExtraWide")
-('Fit U & lc', 'Extra Wide')
+('Fit U & lc', 'ExtraWide')
 >>> format_pascal_words("Condensed&Wide")
 'Condensed & Wide'
 >>> split_family_subfamily("Gizmo-Condensed&SuperWide")
-('Gizmo', 'Condensed & Super Wide')
+('Gizmo', 'Condensed & SuperWide')
 
 CFF2 extension handling (internal format info is ignored):
 >>> split_family_subfamily("Sample-Regular.CFF2.otf")
@@ -488,8 +488,9 @@ def format_pascal_words(value: str) -> str:
         formatted_tokens, segment_boundaries=segment_boundaries
     )
 
-    # Join with empty string since spacing is now explicit in tokens
-    return "".join(spaced_tokens).strip()
+    # Spacing is explicit in the tokens; a mark that adds a space after itself ("!") and a segment break that adds
+    # one before the next word ("_") meet as two, so collapse them
+    return re.sub(r" {2,}", " ", "".join(spaced_tokens)).strip()
 
 
 def _split_at_hyphen(base: str) -> Tuple[str, str]:

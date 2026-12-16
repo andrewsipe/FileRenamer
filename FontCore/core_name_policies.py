@@ -226,11 +226,11 @@ def normalize_subfamily_term(
 
     Examples:
         >>> normalize_subfamily_term("Normal Thin", "weight")
-        "Thin"
+        'Thin'
         >>> normalize_subfamily_term("Normal Regular", "weight")
-        "Regular"
+        'Regular'
         >>> normalize_subfamily_term("Condensed", "width")
-        "Condensed"
+        'Condensed'
     """
     # Define suppressible terms per axis type
     WIDTH_SUPPRESSIBLE = {"regular", "normal", "standard", "roman"}
@@ -282,11 +282,11 @@ def normalize_fvar_name(
 
     Examples:
         >>> normalize_fvar_name("Normal Thin")
-        "Thin"
+        'Thin'
         >>> normalize_fvar_name("Condensed Regular")
-        "Condensed Regular"
+        'Condensed Regular'
         >>> normalize_fvar_name("Normal Regular")
-        "Regular"
+        'Regular'
     """
     if not fvar_name or fvar_name == "Unknown":
         return fvar_name

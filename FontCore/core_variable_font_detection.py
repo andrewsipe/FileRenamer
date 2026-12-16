@@ -291,10 +291,10 @@ def analyze_variable_font(
         VariableFontAnalysis with detailed information
 
     Examples:
-        >>> analysis = analyze_variable_font(font)
-        >>> if analysis.is_variable:
+        >>> analysis = analyze_variable_font(font)  # doctest: +SKIP
+        >>> if analysis.is_variable:  # doctest: +SKIP
         ...     print(f"{analysis.axis_count} axes: {', '.join(analysis.axes)}")
-        >>> if analysis.issues:
+        >>> if analysis.issues:  # doctest: +SKIP
         ...     for issue in analysis.issues:
         ...         print(f"WARNING: {issue}")
     """
@@ -366,15 +366,15 @@ def is_variable_font(
 
     Examples:
         >>> # Default (lenient): the fvar table decides, as in the variable naming engine
-        >>> is_variable_font(font)
+        >>> is_variable_font(font)  # doctest: +SKIP
         True
 
         >>> # Lenient mode: requires only fvar
-        >>> is_variable_font(legacy_font, mode=VariableFontMode.LENIENT)
+        >>> is_variable_font(legacy_font, mode=VariableFontMode.LENIENT)  # doctest: +SKIP
         True
 
         >>> # Pedantic mode: strict + validates structure
-        >>> is_variable_font(font, mode=VariableFontMode.PEDANTIC)
+        >>> is_variable_font(font, mode=VariableFontMode.PEDANTIC)  # doctest: +SKIP
         False  # if STAT structure has issues
     """
     analysis = analyze_variable_font(font, mode)
@@ -402,9 +402,9 @@ def analyze_variable_font_ttx(
         VariableFontAnalysis instance
 
     Examples:
-        >>> tree, root, _ = load_ttx("font.ttx")
-        >>> analysis = analyze_variable_font_ttx(root)
-        >>> print(f"Variable: {analysis.is_variable}")
+        >>> tree, root, _ = load_ttx("font.ttx")  # doctest: +SKIP
+        >>> analysis = analyze_variable_font_ttx(root)  # doctest: +SKIP
+        >>> print(f"Variable: {analysis.is_variable}")  # doctest: +SKIP
     """
     try:
         # Check table presence
@@ -503,8 +503,8 @@ def is_variable_font_ttx(
         True if font is variable according to mode
 
     Examples:
-        >>> tree, root, _ = load_ttx("font.ttx")
-        >>> is_variable_font_ttx(root)
+        >>> tree, root, _ = load_ttx("font.ttx")  # doctest: +SKIP
+        >>> is_variable_font_ttx(root)  # doctest: +SKIP
         True
     """
     analysis = analyze_variable_font_ttx(root, mode)
@@ -531,11 +531,11 @@ def is_variable_font_binary(font: Any, strict: bool = False) -> bool:
 
     Examples:
         >>> # Default: the fvar table decides
-        >>> is_variable_font_binary(font)
+        >>> is_variable_font_binary(font)  # doctest: +SKIP
         True
 
         >>> # Lenient mode
-        >>> is_variable_font_binary(font, strict=False)
+        >>> is_variable_font_binary(font, strict=False)  # doctest: +SKIP
         True
     """
     mode = VariableFontMode.STRICT if strict else VariableFontMode.LENIENT

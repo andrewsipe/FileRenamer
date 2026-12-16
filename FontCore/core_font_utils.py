@@ -149,8 +149,8 @@ def count_items_per_group(
         Dictionary mapping keys to counts
 
     Example:
-        >>> fonts = [Font(family="Demo"), Font(family="Demo"), Font(family="Sample")]
-        >>> counts = count_items_per_group(fonts, lambda f: f.family)
+        >>> fonts = [{"family": "Demo"}, {"family": "Demo"}, {"family": "Sample"}]
+        >>> counts = count_items_per_group(fonts, lambda f: f["family"])
         >>> counts
         {'Demo': 2, 'Sample': 1}
     """
