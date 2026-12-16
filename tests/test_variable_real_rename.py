@@ -207,8 +207,8 @@ def test_a_finder_copy_suffix_is_a_duplicate_not_part_of_the_family(tmp_path):
 
 
 def test_a_plain_regular_on_a_variable_font_names_no_weight(tmp_path):
-    _font(tmp_path / "Cloitre-Regular.ttf", variable=True, family="Cloitre", axes=(("GRAD", -50, 0, 100),))
-    assert _rename(tmp_path) == ["Cloitre-CustomVariableUpright.ttf"]
+    _font(tmp_path / "Widget-Regular.ttf", variable=True, family="Widget", axes=(("GRAD", -50, 0, 100),))
+    assert _rename(tmp_path) == ["Widget-CustomVariableUpright.ttf"]
 
 
 def _run(folder: Path):

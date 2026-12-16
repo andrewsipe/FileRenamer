@@ -285,7 +285,7 @@ def _split_subfamily_on_variable(subfamily_raw: str) -> tuple[str, str]:
     # Normalize aliases to Variable for splitting
     s = re.sub(r"(?i)\b(VF|GX|Flex|Var)\b", "Variable", s)
 
-    # Ritmica-Upright-Variable → subfamily_raw may be "Upright-Variable"
+    # Probe-Upright-Variable → subfamily_raw may be "Upright-Variable"
     s = re.sub(r"(?i)-", "", s)
 
     match = re.search(r"(?i)Variable", s)
@@ -304,7 +304,7 @@ def _format_peeled_term(term: Optional[str]) -> Optional[str]:
 
 
 def _parse_inverted(parsed: ParsedName) -> Optional[VariableFilenameSlots]:
-    """Vendor pattern: FamilyVariable-StaticSubfamily (e.g. BrisbaneVariable-Regular)."""
+    """Vendor pattern: FamilyVariable-StaticSubfamily (e.g. SpecimenVariable-Regular)."""
     family_raw = parsed.family_raw or ""
     if not _RE_INVERTED_FAMILY.search(family_raw):
         return None
@@ -431,7 +431,7 @@ def filename_has_variable_marker(stem: str) -> bool:
     s = str(stem).strip()
     if _contains_vf_token(s):
         return True
-    # Hyphenated stems: check each segment (e.g. Ritmica-Upright-Variable)
+    # Hyphenated stems: check each segment (e.g. Probe-Upright-Variable)
     if "-" in s:
         left, right = s.split("-", 1)
         return _contains_vf_token(left) or _contains_vf_token(right)
@@ -497,12 +497,12 @@ def slots_from_plain_filename(input_name: str, *, strip_extension: bool = True) 
     stem, peeled_optical = _peel_trailing_term(stem, ALL_OPTICAL_TERMS)
     _axes, weight, _slope, _upright, _free, _bespoke = _classify_after_variable(parsed.subfamily_raw or "")
     if weight and weight.lower() in ("regular", "normal"):
-        weight = None  # the default style word of a plain filename (Cloitre-Regular), not a locked weight: it is read, never written
+        weight = None  # the default style word of a plain filename (Widget-Regular), not a locked weight: it is read, never written
     return VariableFilenameSlots(
         root_family=format_pascal_words(stem) or parsed.family,
         optical=_format_peeled_term(peeled_optical),
         width=_format_peeled_term(peeled_width),
-        weight=weight,  # a weight the plain filename states (Lacano-Regular); the tables decide whether it applies
+        weight=weight,  # a weight the plain filename states (Dummy-Regular); the tables decide whether it applies
         family_text=parsed.family_raw or None,
         width_in_family=peeled_width is not None,
     )
@@ -545,7 +545,7 @@ def apply_variable_traits(slots: VariableFilenameSlots, traits) -> VariableFilen
             weight = slots.weight  # only a weight the filename states; none otherwise (names and usWeightClass are not evidence)
     if traits.slope == "italic" and abs(traits.italic_angle) < 0.5 and _upright_by_name(slots, traits):
         # italic flags on a font that does not lean, in a file named Upright or whose slope word is already in the family
-        # name (NaraCursive): the lean is the evidence, so the file is upright
+        # name (TinkerCursive): the lean is the evidence, so the file is upright
         slope, upright, slope_free = None, True, False
         warnings.append(f"italic flags but no lean (italicAngle 0): kept upright instead of {traits.slope_word!r}")
     elif traits.slope == "italic":

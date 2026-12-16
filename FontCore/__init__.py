@@ -1,4 +1,4 @@
 """Vendored FontCore subset used by fontrenamer. Managed by tools/vendor_fontcore.py."""
 
-__fontcore_version__ = "0.22.7"
-__fontcore_source__ = "v0.22.7"
+__fontcore_version__ = "0.22.8"
+__fontcore_source__ = "v0.22.8"
