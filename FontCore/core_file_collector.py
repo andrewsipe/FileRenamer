@@ -26,7 +26,7 @@ from __future__ import annotations
 import os
 import time
 from pathlib import Path
-from typing import Callable, Dict, Iterable, Iterator, List, Optional, Set, TypedDict
+from typing import Callable, Iterable, Iterator, List, Optional, Set, TypedDict
 
 
 BINARY_EXTENSIONS: Set[str] = {".ttf", ".otf", ".woff", ".woff2"}
@@ -70,16 +70,6 @@ def _matches_extension(path: Path, allowed_extensions: Set[str]) -> bool:
 
     allowed_lower = {e.lower() for e in allowed_extensions}
     return ext in allowed_lower
-
-
-class ProgressDict(TypedDict, total=False):
-    """Type definition for progress callback dictionary."""
-
-    dirs_scanned: int
-    files_scanned: int
-    matches_found: int
-    current_dir: str
-    error: str  # optional
 
 
 def _is_hidden_name(name: str) -> bool:

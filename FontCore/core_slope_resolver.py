@@ -23,7 +23,7 @@ A font with a free ``ital`` or ``slnt`` axis holds both slopes and takes no part
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
