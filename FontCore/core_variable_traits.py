@@ -154,14 +154,6 @@ def _instance_vote(font: Any) -> Optional[str]:
     return "italic"
 
 
-def _weight_word(text: str) -> Optional[str]:
-    squashed = re.sub(r"[\s_-]+", "", text or "").lower()
-    for word, canonical in _WEIGHT_WORDS:
-        if word in squashed:
-            return canonical
-    return None
-
-
 def _bits_vote(font: Any) -> str:
     sel = font["OS/2"].fsSelection if "OS/2" in font else 0
     mac = font["head"].macStyle if "head" in font else 0

@@ -565,9 +565,6 @@ __all__ = [
     # ID5
     "format_version_number",
     "build_id5_version_string",
-    # Family-level Regular-equivalent detection
-    "REGULAR_FALLBACK_PRIORITY",
-    "group_fonts_by_family_filename",
     # Variable helpers
     "is_elidable_vf_slope",
     "build_id1_from_variable_slots",
