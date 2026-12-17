@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- After a preview, each name-conflict warning and the `-N best` summary line printed a second time, because the run read the fonts again. They now print once. With `--no-preview` they print during the run instead.
+
 ## [0.14.0] - 2026-12-17
 
 ### Changed

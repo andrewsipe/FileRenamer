@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -105,3 +106,15 @@ def test_a_static_web_subset_is_ranked_below_the_full_font(tmp_path):
     run_renamer(tmp_path)
     assert len(TTFont(tmp_path / "Probe-Regular.ttf").getGlyphOrder()) == 42
     assert (tmp_path / "Probe-Regular~001.ttf").exists()
+
+
+def test_a_name_conflict_is_reported_once(tmp_path):
+    make_font(tmp_path / "a.ttf", weight=400)
+    make_font(tmp_path / "b.ttf", weight=700)
+    make_font(tmp_path / "c.ttf", ps="Gadget-Regular")  # something to rename, so the run goes past the preview
+    for flags in (["-n"], ["--no-preview"]):
+        out = subprocess.run(
+            [sys.executable, "-m", "fontrenamer.renamer", *flags, "--no-progress", str(tmp_path)],
+            capture_output=True, text=True, cwd=ROOT, timeout=300, stdin=subprocess.DEVNULL, env={**os.environ, "COLUMNS": "300"},
+        ).stdout
+        assert out.count("is the name of 2 different fonts") == 1, (flags, out[-800:])

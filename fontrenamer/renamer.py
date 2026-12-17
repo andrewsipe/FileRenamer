@@ -1328,6 +1328,7 @@ def assign_final_names(
     ps_name_groups: Dict[str, List[FontMetadata]],
     stem_source: str = DEFAULT_FILENAME_STEM,
     force_family: Optional[str] = None,
+    report: bool = True,
 ) -> Dict[Path, str]:
     """
     Assign final names based on stem policy (OpenType name table) and quality score.
@@ -1372,7 +1373,7 @@ def assign_final_names(
         if len(metadata_list) > 1 and not is_variable_group and len(cluster_same_face(metadata_list)) > 1:
             for meta in metadata_list:
                 rename_map[normalize_path(Path(meta.file_path))] = meta.original_filename or Path(meta.file_path).name
-            if console:
+            if console and report:
                 cs.StatusIndicator("warning").add_message(
                     f"{group_key.split('|')[0]} is the name of {len(metadata_list)} different fonts "
                     "(they differ in weight or slant), so none of them was renamed to it"
@@ -1455,7 +1456,9 @@ def assign_final_names(
 
         _assign_names(variable_fonts, _variable_suffix_for_group(variable_fonts))
 
-    if stem_source == FILENAME_STEM_BEST and console and (
+    if not report:
+        pass  # the preview already said all this
+    elif stem_source == FILENAME_STEM_BEST and console and (
         best_derived > 0 or best_kept_original > 0
     ):
         cs.StatusIndicator("info").add_message(
@@ -1890,9 +1893,10 @@ def process_directory(
     force_family: Optional[str] = None,
     specific_files: Optional[List[Path]] = None,
     show_progress: bool = True,
+    report: bool = True,
 ) -> RenameStats:
     """
-    Process all font files in a single directory.
+    Process all font files in a single directory. ``report`` False keeps quiet about name conflicts the preview showed.
     On any error or Ctrl-C, files still under a temporary name get their old name back. The rename log is removed
     once no temporary name is left, and kept for --recover otherwise.
     """
@@ -1925,6 +1929,7 @@ def process_directory(
             ps_name_groups,
             stem_source=stem_source,
             force_family=force_family,
+            report=report,
         )
 
         rename_stats = execute_final_renames(rename_map, font_metadata, dry_run, verbose)
@@ -2740,6 +2745,7 @@ Examples:
             force_family=args.force_family,
             specific_files=specific_files,
             show_progress=not args.no_progress,
+            report=args.no_preview,  # with a preview, its warnings were already shown once
         )
 
         total_stats.total_files += dir_stats.total_files
