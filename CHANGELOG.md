@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- A preview's summary said "Renamed: 126" although nothing was renamed. It now says "Would rename".
+- A family taken from inside the font drops the words VF, Var, Variable and subset wherever they are, so "Sample J VF subset" gives `SampleJ`, not `SampleJVFsubset`.
+
 ## [0.13.0] - 2026-12-17
 
 ### Fixed

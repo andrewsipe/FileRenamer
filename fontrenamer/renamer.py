@@ -2468,11 +2468,12 @@ def recover_orphaned_temp_files(directory: Path) -> int:
     return recovered_count
 
 
-def show_directory_stats(dir_stats: RenameStats, verbose: bool) -> None:
+def show_directory_stats(dir_stats: RenameStats, verbose: bool, dry_run: bool = False) -> None:
     """Display statistics for a single directory"""
     if console and not verbose:
+        renamed = "Would rename" if dry_run else "Renamed"
         cs.StatusIndicator("info").add_message(
-            f"Renamed: {cs.fmt_count(dir_stats.renamed)} | Unchanged: {cs.fmt_count(dir_stats.unchanged)} | Skipped: {cs.fmt_count(dir_stats.skipped)} | Invalid: {cs.fmt_count(dir_stats.invalid)}"
+            f"{renamed}: {cs.fmt_count(dir_stats.renamed)} | Unchanged: {cs.fmt_count(dir_stats.unchanged)} | Skipped: {cs.fmt_count(dir_stats.skipped)} | Invalid: {cs.fmt_count(dir_stats.invalid)}"
         ).emit()
 
 
@@ -2748,12 +2749,12 @@ Examples:
         total_stats.invalid += dir_stats.invalid
         total_stats.errors.extend(dir_stats.errors)
 
-        show_directory_stats(dir_stats, args.verbose)
+        show_directory_stats(dir_stats, args.verbose, args.dry_run)
 
     if console:
         cs.print_panel(
             f"Total files: {cs.fmt_count(total_stats.total_files)}\n"
-            f"Renamed: {cs.fmt_count(total_stats.renamed)}\n"
+            f"{'Would rename' if args.dry_run else 'Renamed'}: {cs.fmt_count(total_stats.renamed)}\n"
             f"Unchanged: {cs.fmt_count(total_stats.unchanged)}\n"
             f"Skipped: {cs.fmt_count(total_stats.skipped)}\n"
             f"Invalid: {cs.fmt_count(total_stats.invalid)}",

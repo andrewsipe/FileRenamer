@@ -573,7 +573,8 @@ def slots_usable_for_policy(slots: Optional[VariableFilenameSlots]) -> bool:
 
 # A filename family that names no family: a bare number or a generic word with a number (File 8, File101, 2, Untitled 3)
 _PLACEHOLDER_FAMILY_WORDS = frozenset({"", "file", "font", "fonts", "untitled", "webfont", "unnamed", "noname"})
-_RE_TRAILING_VF = re.compile(r"(?i)(?:[\s_-]*(?:vf|var|variable))+$")
+# Words a foundry adds to say what the file is, not which family it is ("GT Sample J VF subset")
+_RE_NOT_FAMILY_WORDS = re.compile(r"(?i)\b(?:vf|var|variable|subset)\b")
 
 
 def _placeholder_family(slots: Optional[VariableFilenameSlots]) -> bool:
@@ -585,12 +586,12 @@ def _placeholder_family(slots: Optional[VariableFilenameSlots]) -> bool:
 
 
 def _family_from_name_table(font) -> Optional[str]:
-    """The typographic family (ID16), else the family (ID1), without a trailing VF or Variable."""
+    """The typographic family (ID16), else the family (ID1), without the words VF, Var, Variable and subset."""
     if "name" not in font:
         return None
     for name_id in (16, 1):
         value = font["name"].getDebugName(name_id)
-        family = _RE_TRAILING_VF.sub("", value or "").strip()
+        family = " ".join(_RE_NOT_FAMILY_WORDS.sub(" ", value or "").split())
         if re.search(r"[A-Za-z]", family):
             return family
     return None
