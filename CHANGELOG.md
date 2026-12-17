@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.13.1] - 2026-12-17
 
 ### Fixed
 - A preview's summary said "Renamed: 126" although nothing was renamed. It now says "Would rename".
