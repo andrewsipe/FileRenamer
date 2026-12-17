@@ -68,7 +68,7 @@ By default, the font's PostScript name. `-N` picks another source:
 | `uid` | Unique ID (nameID 3), cleaned |
 | `best` | The first of these that works for each file; otherwise the filename is kept |
 
-A font whose PostScript name isn't valid is skipped unless you add `-ra`. If a run is interrupted, `fontrenamer --recover` puts back any file left under a temporary name.
+A font whose PostScript name isn't valid is skipped unless you add `-ra`. If a run is stopped, with Ctrl-C for example, the original names are put back. If the run couldn't do that itself, `fontrenamer --recover` does it from the rename log the run leaves in the folder. Recovery never deletes a font: if another file has taken its old name, it comes back as `Name~recovered.ttf`.
 
 ### Which copy keeps the name
 

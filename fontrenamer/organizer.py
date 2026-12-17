@@ -28,7 +28,6 @@ Options:
     -cs, --case-sensitive     Enable case-sensitive matching (default: case-insensitive)
 """
 
-import os
 import shutil
 import argparse
 from pathlib import Path
@@ -296,42 +295,8 @@ def search_name_table(
 
 
 def atomic_move_file(source: Path, target: Path) -> None:
-    """
-    Move file atomically to prevent race conditions.
-
-    Uses os.rename() for same-filesystem moves (atomic) or
-    temporary file + atomic rename for cross-filesystem moves.
-
-    Args:
-        source: Source file path
-        target: Target file path
-    """
-    try:
-        # Check if same filesystem
-        if os.path.samefile(source.parent, target.parent):
-            # Same filesystem: use os.rename (atomic)
-            os.rename(str(source), str(target))
-        else:
-            # Cross-filesystem: use temporary file + atomic rename
-            temp_path = target.parent / f".tmp_{target.name}"
-            try:
-                # Copy to temporary location
-                shutil.copy2(str(source), str(temp_path))
-                # Atomic rename to final location
-                os.rename(str(temp_path), str(target))
-                # Remove source file
-                os.remove(str(source))
-            except Exception:
-                # Clean up temp file on error
-                if temp_path.exists():
-                    try:
-                        os.remove(str(temp_path))
-                    except Exception:
-                        pass
-                raise
-    except OSError:
-        # Fallback to shutil.move for cross-filesystem if rename fails
-        shutil.move(str(source), str(target))
+    """Move a file: a rename on the same disk, a copy and delete across disks."""
+    shutil.move(str(source), str(target))
 
 
 def create_directory_structure(

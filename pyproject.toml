@@ -13,7 +13,7 @@ authors = [
 ]
 license = { text = "MIT" }
 dependencies = [
-    "fonttools>=4.40.0",
+    "fonttools[woff]>=4.40.0",  # woff: brotli, so WOFF2 fonts open
     "rich>=13.0.0",
 ]
 

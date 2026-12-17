@@ -49,7 +49,7 @@ fontorganizer -vs fonts/         # one folder per vendor</code></pre>
     <p>Finds files that are byte-for-byte identical and moves all but one to a trash folder, so you can get them back.</p>
     <pre><code>fontdeduper -n -r fonts/                          # preview
 fontdeduper --compare-dirs keep/ incoming/ -r      # remove from incoming/ what keep/ already has</code></pre>
-    <p>Which copy stays: <code>-s oldest</code> (the default, oldest creation time), <code>newest</code> (newest change) or <code>first</code> (first alphabetically).</p>
+    <p>Which copy stays: <code>-s oldest</code> (the default, oldest creation date, which a rename doesn’t change), <code>newest</code> (newest change) or <code>first</code> (first alphabetically).</p>
   </main>
 
   <footer class="site-footer">

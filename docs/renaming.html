@@ -73,7 +73,7 @@
     <p><code>--show-quality</code> shows each font's score; <code>--explain-quality</code> says why one copy won.</p>
 
     <h2>If a run is interrupted</h2>
-    <p>Renames go through a temporary name. <code>fontrenamer --recover</code> restores any file left under one.</p>
+    <p>Renames go through a temporary name. Before the first one, the run writes a rename log in the folder, and removes it at the end. A run stopped with Ctrl-C puts the original names back itself. If it couldn’t, <code>fontrenamer --recover</code> (add <code>-r</code> for subfolders) restores them from the log. It never deletes a font: if another file has taken the old name, the font comes back as <code>Name~recovered.ttf</code>.</p>
   </main>
 
   <footer class="site-footer">

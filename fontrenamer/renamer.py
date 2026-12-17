@@ -5,7 +5,7 @@ Font File Renamer - Name-table-based renaming with intelligent quality scoring
 Renames font files using stems derived from the OpenType name table (default: PostScript
 name / nameID 6), with optional stems via -N/--stem (typographic, full, legacy, unique ID).
 Quality-aware priority (revision, language support, features, glyphs) and two-pass renaming
-(temp UUID → final names). Per-directory isolation; optional metadata cache.
+(temp UUID → final names), with a log so --recover can undo an interrupted run.
 
 Usage:
     fontrenamer /path/to/fonts/
@@ -28,32 +28,14 @@ Options:
 import json
 import os
 import re
-import shutil
 import uuid
 import argparse
-import time
 from multiprocessing import Pool, cpu_count, current_process
 from pathlib import Path
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
-from dataclasses import dataclass, asdict, field, replace
-from contextlib import contextmanager
+from dataclasses import dataclass, field
 
 from fontTools.ttLib import TTFont
-
-# Platform-specific file locking
-try:
-    import fcntl  # Unix
-
-    HAS_FCNTL = True
-except ImportError:
-    HAS_FCNTL = False
-
-try:
-    import msvcrt  # Windows
-
-    HAS_MSVCRT = True
-except ImportError:
-    HAS_MSVCRT = False
 
 # ruff: noqa: E402
 
@@ -88,8 +70,7 @@ console = cs.get_console()
 # Constants
 # ============================================================================
 
-INDEX_FILENAME = ".font_rename_cache_v2.json"  # v2: records weight and slant for the same-face check
-TRANSACTION_FILENAME = ".font_rename_transaction.json"
+TRANSACTION_FILENAME = ".font_rename_transaction.json"  # temporary name -> old name, read by --recover
 FONT_EXTENSIONS = {".ttf", ".otf", ".woff", ".woff2"}
 
 # Filename stem source (CLI: -N / --stem). Aligns with FontCore name-table policy helpers.
@@ -157,8 +138,6 @@ WEIGHT_FEATURES = 2.0  # 20% - OpenType features
 WEIGHT_GLYPHS = 100  # 10% - Meaningful glyph count increase
 WEIGHT_RECENCY = 50  # 5% - Creation date recency
 
-# Magic numbers extracted to constants
-ESTIMATED_TEMP_SPACE_PER_FILE = 100 * 1024  # 100KB buffer per file for temp operations
 # Maximum conflict suffixes for resolve_name_conflict (_conflict001, ...).
 # 999 allows up to 999 alternate filenames per base before raising NameConflictError.
 MAX_CONFLICT_COUNTER = 999
@@ -170,14 +149,7 @@ SECONDS_PER_YEAR = (
 )  # Seconds in a year (approximate, for recency calculation)
 RECENCY_YEARS = 5  # Years from 2020 baseline for recency normalization
 
-# File locking retry configuration
-LOCK_RETRY_MAX_ATTEMPTS = 5  # Maximum retry attempts for file lock acquisition
-LOCK_RETRY_BASE_DELAY = 0.1  # Base delay in seconds for exponential backoff
-
-# Cache validation: allow 1 second tolerance for filesystem mtime comparison
-CACHE_MTIME_TOLERANCE_SEC = 1.0
-
-# Parallel metadata extraction: use multiprocessing when uncached file count >= threshold
+# Parallel metadata extraction: use multiprocessing when file count >= threshold
 PARALLEL_EXTRACT_THRESHOLD = 30
 PARALLEL_MAX_WORKERS_DEFAULT = max(1, (cpu_count() or 2) - 1)
 # Show Rich/text progress when this many files need extraction (avoids flicker on tiny jobs)
@@ -218,7 +190,6 @@ class FontMetadata:
         legacy_subfamily: Legacy subfamily name (nameID 2) for --stem legacy
         unique_font_id: Unique font identifier (nameID 3) for --stem uid
         is_variable: Whether this font is a variable font (has fvar table)
-        file_mtime: Filesystem mtime when cached (for cache invalidation; optional)
     """
 
     # Original fields
@@ -232,9 +203,6 @@ class FontMetadata:
     file_path: str
     original_filename: Optional[str] = None
     detected_format: Optional[str] = None
-
-    # Cache validation: filesystem mtime when entry was cached (None = legacy cache)
-    file_mtime: Optional[float] = None
 
     # New quality indicators
     language_support: set = field(default_factory=set)
@@ -256,46 +224,8 @@ class FontMetadata:
     weight_class: Optional[int] = None  # OS/2 usWeightClass (for the same-face check)
     is_italic: Optional[bool] = None  # fsSelection or macStyle italic/oblique bit
     # "italic" | "upright": the family-wide answer from FontCore's slope resolver, set for each run from the other files in
-    # the folder. Never cached: the same font decides differently when its partner is added or removed.
+    # the folder. Never stored: the same font decides differently when its partner is added or removed.
     slope_decision: Optional[str] = None
-
-    def to_dict(self) -> dict:
-        data = asdict(self)
-        data.pop("slope_decision", None)
-        # Convert sets to lists for JSON serialization
-        data["language_support"] = list(self.language_support)
-        data["opentype_features"] = list(self.opentype_features)
-        return data
-
-    @classmethod
-    def from_dict(cls, data: dict) -> "FontMetadata":
-        # Convert lists back to sets
-        if "language_support" in data:
-            data["language_support"] = set(data["language_support"])
-        else:
-            data["language_support"] = set()
-        if "opentype_features" in data:
-            data["opentype_features"] = set(data["opentype_features"])
-        else:
-            data["opentype_features"] = set()
-        # Handle backward compatibility: is_variable may not exist in old cache files
-        if "is_variable" not in data:
-            data["is_variable"] = False
-        data.setdefault("weight_class", None)
-        data.setdefault("is_italic", None)
-        data.pop("slope_decision", None)  # a decision is never read back from a cache
-        # file_mtime may not exist in old cache files (then we validate by size only)
-        if "file_mtime" not in data:
-            data["file_mtime"] = None
-        for optional_stem_field in (
-            "full_font_name",
-            "legacy_family",
-            "legacy_subfamily",
-            "unique_font_id",
-        ):
-            if optional_stem_field not in data:
-                data[optional_stem_field] = None
-        return cls(**data)
 
     def calculate_quality_score(self, fonts_in_group: List["FontMetadata"]) -> float:
         """
@@ -470,199 +400,6 @@ class NameConflictError(Exception):
 # ============================================================================
 
 
-@contextmanager
-def _file_lock(file_path: Path, mode: str = "r"):
-    """
-    Context manager for file locking with retry logic and exponential backoff.
-    Supports Unix (fcntl) and Windows (msvcrt) platforms.
-    """
-    file_handle = None
-    lock_acquired = False
-    attempt = 0
-
-    while attempt < LOCK_RETRY_MAX_ATTEMPTS and not lock_acquired:
-        try:
-            if mode == "r":
-                file_handle = open(
-                    file_path, "r", encoding="utf-8", errors="replace"
-                )
-            else:
-                file_handle = open(
-                    file_path, "w", encoding="utf-8", errors="replace"
-                )
-
-            # Try to acquire lock
-            if HAS_FCNTL:
-                # Unix: use fcntl for advisory locking
-                fcntl.flock(file_handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-                lock_acquired = True
-            elif HAS_MSVCRT:
-                # Windows: use msvcrt for file locking
-                msvcrt.locking(file_handle.fileno(), msvcrt.LK_NBLCK, 1)
-                lock_acquired = True
-            else:
-                # No locking available - proceed without lock (better than nothing)
-                lock_acquired = True
-
-        except (IOError, OSError, BlockingIOError) as e:
-            if file_handle:
-                try:
-                    file_handle.close()
-                except Exception:
-                    pass
-                file_handle = None
-
-            if attempt < LOCK_RETRY_MAX_ATTEMPTS - 1:
-                # Exponential backoff
-                delay = LOCK_RETRY_BASE_DELAY * (2**attempt)
-                time.sleep(delay)
-                attempt += 1
-            else:
-                # Last attempt failed
-                if console:
-                    cs.StatusIndicator("warning").with_explanation(
-                        f"Could not acquire file lock after {LOCK_RETRY_MAX_ATTEMPTS} attempts: {e}"
-                    ).emit()
-                # Proceed without lock as fallback
-                lock_acquired = True
-                break
-
-    try:
-        yield file_handle
-    finally:
-        if file_handle:
-            try:
-                if HAS_FCNTL:
-                    fcntl.flock(file_handle.fileno(), fcntl.LOCK_UN)
-                elif HAS_MSVCRT:
-                    msvcrt.locking(file_handle.fileno(), msvcrt.LK_UNLCK, 1)
-            except Exception:
-                pass
-            file_handle.close()
-
-
-def load_cache(directory: Path) -> Dict[str, FontMetadata]:
-    """
-    Load metadata cache from directory with corruption recovery and file locking.
-    Cached entries are validated on use (in process_single_font_metadata) by file
-    size and, when present, filesystem mtime; stale entries are re-extracted.
-
-    Cache file format:
-    {
-        "filename.ttf": {
-            "ps_name": "FontName-Regular",
-            "font_revision": 1.001,
-            "version_string": "Version 1.001",
-            "file_size": 123456,
-            "glyph_count": 500,
-            "head_created": 3786825600.0,
-            "head_modified": 3786825600.0,
-            "file_path": "/path/to/file.ttf",
-            "original_filename": "oldname.ttf",
-            "detected_format": "ttf",
-            "file_mtime": 1707321600.0,
-            "language_support": ["latin", "cyrillic"],
-            "opentype_features": ["kern", "liga"],
-            "quality_score": 1234.5,
-            "typographic_family": "Font Name",
-            "typographic_subfamily": "Regular"
-        }
-    }
-    """
-    cache_path = directory / INDEX_FILENAME
-    if not cache_path.exists():
-        return {}
-
-    try:
-        with _file_lock(cache_path, "r") as f:
-            if f is None:
-                # Lock acquisition failed, return empty cache
-                return {}
-            data = json.load(f)
-
-        if not isinstance(data, dict):
-            raise ValueError("Cache is not a dictionary")
-
-        cache = {}
-        for filename, meta in data.items():
-            try:
-                if not isinstance(meta, dict):
-                    continue
-                cache[filename] = FontMetadata.from_dict(meta)
-            except Exception as e:
-                if console:
-                    cs.StatusIndicator("warning").add_file(
-                        filename, filename_only=True
-                    ).with_explanation(f"Invalid cache entry: {e}").emit()
-                continue
-
-        return cache
-    except json.JSONDecodeError as e:
-        if console:
-            cs.StatusIndicator("warning").with_explanation(
-                f"Cache file corrupted (invalid JSON): {e}. Recreating cache."
-            ).emit()
-        try:
-            cache_path.unlink()
-        except Exception:
-            pass
-        return {}
-    except Exception as e:
-        if console:
-            cs.StatusIndicator("warning").with_explanation(
-                f"Failed to load cache: {e}. Recreating cache."
-            ).emit()
-        try:
-            cache_path.unlink()
-        except Exception:
-            pass
-        return {}
-
-
-def save_cache(directory: Path, cache: Dict[str, FontMetadata]) -> None:
-    """Save metadata cache to directory with file locking"""
-    cache_path = directory / INDEX_FILENAME
-    try:
-        data = {filename: meta.to_dict() for filename, meta in cache.items()}
-        with _file_lock(cache_path, "w") as f:
-            if f is None:
-                # Lock acquisition failed
-                if console:
-                    cs.StatusIndicator("warning").with_explanation(
-                        "Could not acquire lock to save cache"
-                    ).emit()
-                return
-            json.dump(data, f, indent=2)
-    except Exception as e:
-        if console:
-            cs.StatusIndicator("warning").with_explanation(
-                f"Failed to save cache: {e}"
-            ).emit()
-
-
-def cleanup_cache(directory: Path) -> None:
-    """Remove metadata cache from directory with error handling"""
-    cache_path = directory / INDEX_FILENAME
-    if cache_path.exists():
-        try:
-            cache_path.unlink()
-        except PermissionError as e:
-            if console:
-                cs.StatusIndicator("warning").with_explanation(
-                    f"Cannot remove cache file (permission denied): {e}"
-                ).emit()
-        except OSError as e:
-            if console:
-                cs.StatusIndicator("warning").with_explanation(
-                    f"Cannot remove cache file: {e}"
-                ).emit()
-        except Exception as e:
-            if console:
-                cs.StatusIndicator("warning").with_explanation(
-                    f"Unexpected error removing cache: {e}"
-                ).emit()
-
-
 # ============================================================================
 # Font Metadata Extraction
 # ============================================================================
@@ -813,7 +550,6 @@ def extract_metadata(
 
         file_stat = font_path.stat()
         file_size = file_stat.st_size
-        file_mtime = file_stat.st_mtime
 
         font.close()
 
@@ -828,7 +564,6 @@ def extract_metadata(
             file_path=str(font_path),
             original_filename=font_path.name,
             detected_format=detected_format,
-            file_mtime=file_mtime,
             language_support=language_support,
             opentype_features=opentype_features,
             typographic_family=typographic_family,
@@ -860,27 +595,6 @@ def _extract_metadata_worker_indexed(
     """Indexed worker for imap_unordered + progress (preserves result order by index)."""
     idx, extract_path = item
     return idx, extract_metadata(extract_path, silent=True)
-
-
-def _metadata_from_cache_if_valid(
-    font_path: Path, cache: Dict[str, FontMetadata]
-) -> Optional[FontMetadata]:
-    """Return a copy of cached metadata if file matches size/mtime; else None."""
-    name = font_path.name
-    if name not in cache:
-        return None
-    if not font_path.exists():
-        return None
-    cached = cache[name]
-    try:
-        st = font_path.stat()
-    except OSError:
-        return None
-    if cached.file_size != st.st_size:
-        return None
-    if cached.file_mtime is not None and abs(cached.file_mtime - st.st_mtime) >= CACHE_MTIME_TOLERANCE_SEC:
-        return None
-    return replace(cached, file_path=str(font_path))
 
 
 def _parallel_extract_metadata(
@@ -1586,23 +1300,26 @@ def rename_to_temp(font_files: List[Path], dry_run: bool = False) -> Dict[Path, 
     Phase 1: Rename all files to temporary UUID names to avoid collisions
     Returns mapping of temp_path -> original_path
     """
+    planned = {
+        font_path.parent / f"_tmp_{uuid.uuid4().hex[:12]}{font_path.suffix.lower()}": font_path
+        for font_path in font_files
+    }
+    if dry_run or not planned:
+        return planned
+    # Written before the first rename, so --recover can always put the names back
+    log_path = font_files[0].parent / TRANSACTION_FILENAME
+    log_path.write_text(json.dumps({"temp_mapping": {t.name: o.name for t, o in planned.items()}}), encoding="utf-8")
+
     temp_mapping: Dict[Path, Path] = {}
-
-    for font_path in font_files:
-        temp_name = f"_tmp_{uuid.uuid4().hex[:12]}{font_path.suffix.lower()}"
-        temp_path = font_path.parent / temp_name
-
-        if dry_run:
+    for temp_path, font_path in planned.items():
+        try:
+            font_path.rename(temp_path)
             temp_mapping[temp_path] = font_path
-        else:
-            try:
-                font_path.rename(temp_path)
-                temp_mapping[temp_path] = font_path
-            except Exception as e:
-                if console:
-                    cs.StatusIndicator("error").add_file(
-                        font_path.name, filename_only=True
-                    ).with_explanation(f"Failed temp rename: {e}").emit()
+        except Exception as e:
+            if console:
+                cs.StatusIndicator("error").add_file(
+                    font_path.name, filename_only=True
+                ).with_explanation(f"Failed temp rename: {e}").emit()
 
     return temp_mapping
 
@@ -1959,76 +1676,8 @@ def cleanup_temp_files(temp_mapping: Dict[Path, Path], dry_run: bool) -> int:
     return failures
 
 
-def process_single_font_metadata(
-    temp_path: Path,
-    original_path: Path,
-    cache: Dict[str, FontMetadata],
-    rename_all: bool,
-    stem_source: str = DEFAULT_FILENAME_STEM,
-    dry_run: bool = False,
-    verbose: bool = False,
-) -> Optional[FontMetadata]:
-    """
-    Extract and validate metadata for a single font.
-    Handles dry-run mode where temp_path may not exist.
-    """
-    original_name = original_path.name
-
-    # Try cache first (validate by file size and, when available, mtime)
-    metadata = None
-    if original_name in cache:
-        cached = cache[original_name]
-        # In dry-run mode, temp_path won't exist, so check original_path
-        check_path = original_path if dry_run else temp_path
-        if check_path.exists():
-            st = check_path.stat()
-            size_ok = cached.file_size == st.st_size
-            mtime_ok = (
-                cached.file_mtime is None
-                or abs(cached.file_mtime - st.st_mtime) < CACHE_MTIME_TOLERANCE_SEC
-            )
-            if size_ok and mtime_ok:
-                metadata = cached
-                metadata.file_path = str(temp_path if not dry_run else original_path)
-
-    # Extract if not cached
-    if metadata is None:
-        # In dry-run mode, use original_path since temp files don't exist
-        extract_path = original_path if dry_run else temp_path
-        metadata = extract_metadata(extract_path)
-
-    if metadata is None:
-        if console:
-            cs.StatusIndicator("warning").add_file(
-                original_name, filename_only=True
-            ).with_explanation("Skipping invalid font").emit()
-        restore_temp_file(temp_path, original_path, dry_run)
-        return None
-
-    metadata.original_filename = original_name
-    if _VARIABLE_ONLY and not metadata.is_variable:
-        restore_temp_file(temp_path, original_path, dry_run)
-        return None
-
-    # Validate PostScript name unless policy can rename without it (see stem_mode_allows_missing_postscript).
-    allow_invalid_ps = stem_mode_allows_missing_postscript(stem_source, rename_all=rename_all)
-    if metadata.is_variable:
-        allow_invalid_ps = True  # its house name comes from the filename and the font's tables, not from ID6
-    if not allow_invalid_ps:
-        is_valid, reason = is_valid_postscript_name(metadata.ps_name)
-        if not is_valid:
-            if console and verbose:
-                cs.StatusIndicator("warning").add_file(
-                    original_name, filename_only=True
-                ).with_explanation(f"Skipping: {reason}").emit()
-            restore_temp_file(temp_path, original_path, dry_run)
-            return None
-
-    return metadata
-
-
 def collect_directory_fonts(directory: Path) -> List[Path]:
-    """Collect font files from directory, excluding temp files, cache, and symlinks"""
+    """Collect font files from directory, excluding temp files and symlinks"""
     font_files = []
     for ext in FONT_EXTENSIONS:
         font_files.extend(directory.glob(f"*{ext}"))
@@ -2041,21 +1690,11 @@ def collect_directory_fonts(directory: Path) -> List[Path]:
             continue
         if f.is_symlink():
             continue
-        if not f.name.startswith("_tmp_") and f.name != INDEX_FILENAME:
+        if not f.name.startswith("_tmp_"):
             seen.add(f)
             result.append(f)
 
     return result
-
-
-def check_filesystem_space(directory: Path, required_bytes: int) -> bool:
-    """Check if filesystem has sufficient space for operations"""
-    try:
-        stat = shutil.disk_usage(directory)
-        free_space = stat.free
-        return free_space >= (required_bytes * 2)
-    except OSError:
-        return True
 
 
 def _prepare_directory(
@@ -2064,7 +1703,7 @@ def _prepare_directory(
     verbose: bool,
     specific_files: Optional[List[Path]] = None,
 ) -> Tuple[List[Path], Dict[Path, Path]]:
-    """Prepare directory for processing: collect files, check space, rename to temp"""
+    """Prepare directory for processing: collect files, rename to temp"""
     if specific_files is not None:
         # Use provided specific files, filtering to only those in this directory
         # Normalize paths for consistent comparison; reject symlinks
@@ -2094,14 +1733,6 @@ def _prepare_directory(
             f"Processing {cs.fmt_count(len(font_files))} files in {cs.fmt_file_compact(str(directory))}"
         ).emit()
 
-    if not dry_run:
-        estimated_space = len(font_files) * ESTIMATED_TEMP_SPACE_PER_FILE
-        if not check_filesystem_space(directory, estimated_space):
-            if console:
-                cs.StatusIndicator("warning").with_explanation(
-                    "Insufficient filesystem space - operations may fail"
-                ).emit()
-
     temp_mapping = rename_to_temp(font_files, dry_run)
 
     return font_files, temp_mapping
@@ -2111,7 +1742,6 @@ def _process_extracted_metadata(
     temp_path: Path,
     original_path: Path,
     metadata: Optional[FontMetadata],
-    cache: Dict[str, FontMetadata],
     rename_all: bool,
     stem_source: str,
     dry_run: bool,
@@ -2146,12 +1776,10 @@ def _process_extracted_metadata(
             restore_temp_file(temp_path, original_path, dry_run)
             return
     font_metadata[temp_path] = metadata
-    cache[original_name] = metadata
 
 
 def _extract_and_group_metadata(
     temp_mapping: Dict[Path, Path],
-    cache: Dict[str, FontMetadata],
     rename_all: bool,
     stem_source: str,
     dry_run: bool,
@@ -2160,51 +1788,15 @@ def _extract_and_group_metadata(
     show_progress: bool = True,
 ) -> Tuple[Dict[Path, FontMetadata], Dict[str, List[FontMetadata]]]:
     """Extract metadata from fonts and group by PostScript name and format.
-    Uses parallel extraction when uncached file count >= PARALLEL_EXTRACT_THRESHOLD.
+    Uses parallel extraction when file count >= PARALLEL_EXTRACT_THRESHOLD.
     """
     font_metadata: Dict[Path, FontMetadata] = {}
 
-    cached_items: List[Tuple[Path, Path, FontMetadata]] = []
-    need_extraction: List[Tuple[Path, Path, Path]] = []
-
-    for temp_path, original_path in temp_mapping.items():
-        original_name = original_path.name
-        metadata = None
-        if original_name in cache:
-            cached = cache[original_name]
-            check_path = original_path if dry_run else temp_path
-            if check_path.exists():
-                st = check_path.stat()
-                size_ok = cached.file_size == st.st_size
-                mtime_ok = (
-                    cached.file_mtime is None
-                    or abs(cached.file_mtime - st.st_mtime)
-                    < CACHE_MTIME_TOLERANCE_SEC
-                )
-                if size_ok and mtime_ok:
-                    metadata = cached
-                    metadata.file_path = str(
-                        temp_path if not dry_run else original_path
-                    )
-        if metadata is not None:
-            cached_items.append((temp_path, original_path, metadata))
-        else:
-            extract_path = original_path if dry_run else temp_path
-            need_extraction.append((temp_path, original_path, extract_path))
-
-    for temp_path, original_path, meta in cached_items:
-        _process_extracted_metadata(
-            temp_path,
-            original_path,
-            meta,
-            cache,
-            rename_all,
-            stem_source,
-            dry_run,
-            verbose,
-            stats,
-            font_metadata,
-        )
+    # A preview has no temporary names, so it reads the originals
+    need_extraction: List[Tuple[Path, Path, Path]] = [
+        (temp_path, original_path, original_path if dry_run else temp_path)
+        for temp_path, original_path in temp_mapping.items()
+    ]
 
     if need_extraction:
         use_parallel = len(need_extraction) >= PARALLEL_EXTRACT_THRESHOLD
@@ -2240,7 +1832,6 @@ def _extract_and_group_metadata(
                 temp_path,
                 original_path,
                 meta,
-                cache,
                 rename_all,
                 stem_source,
                 dry_run,
@@ -2270,10 +1861,10 @@ def _validate_and_prepare(
     dry_run: bool,
     verbose: bool,
     specific_files: Optional[List[Path]] = None,
-) -> Tuple[List[Path], Dict[Path, Path], Dict[str, FontMetadata]]:
+) -> Tuple[List[Path], Dict[Path, Path]]:
     """
     Validate directory and prepare for processing.
-    Returns font_files, temp_mapping, and cache.
+    Returns font_files and temp_mapping.
     Rejects symlinked directories and symlinked font files for safety.
     """
     try:
@@ -2284,24 +1875,7 @@ def _validate_and_prepare(
     except OSError as e:
         raise ValueError(f"Cannot resolve directory {directory}: {e}") from e
 
-    font_files, temp_mapping = _prepare_directory(
-        directory, dry_run, verbose, specific_files
-    )
-    cache = load_cache(directory)
-    return font_files, temp_mapping, cache
-
-
-def _execute_rename_phase(
-    rename_map: Dict[Path, str],
-    font_metadata: Dict[Path, FontMetadata],
-    dry_run: bool,
-    verbose: bool,
-) -> RenameStats:
-    """
-    Execute the final rename phase from temp names to final names.
-    Returns rename statistics.
-    """
-    return execute_final_renames(rename_map, font_metadata, dry_run, verbose)
+    return _prepare_directory(directory, dry_run, verbose, specific_files)
 
 
 def process_directory(
@@ -2316,13 +1890,14 @@ def process_directory(
 ) -> RenameStats:
     """
     Process all font files in a single directory.
-    Includes temp file cleanup guarantee via try-finally.
+    On any error or Ctrl-C, files still under a temporary name get their old name back. The rename log is removed
+    once no temporary name is left, and kept for --recover otherwise.
     """
     stats = RenameStats()
     temp_mapping: Dict[Path, Path] = {}
 
     try:
-        font_files, temp_mapping, cache = _validate_and_prepare(
+        font_files, temp_mapping = _validate_and_prepare(
             directory, dry_run, verbose, specific_files
         )
         if not font_files:
@@ -2332,7 +1907,6 @@ def process_directory(
 
         font_metadata, ps_name_groups = _extract_and_group_metadata(
             temp_mapping,
-            cache,
             rename_all,
             stem_source,
             dry_run,
@@ -2340,9 +1914,6 @@ def process_directory(
             stats,
             show_progress=show_progress,
         )
-
-        if not dry_run:
-            save_cache(directory, cache)
 
         if not font_metadata:
             return stats
@@ -2353,31 +1924,30 @@ def process_directory(
             force_family=force_family,
         )
 
-        rename_stats = _execute_rename_phase(
-            rename_map, font_metadata, dry_run, verbose
-        )
+        rename_stats = execute_final_renames(rename_map, font_metadata, dry_run, verbose)
         stats.renamed = rename_stats.renamed
         stats.skipped += rename_stats.skipped
         stats.unchanged += rename_stats.unchanged
         stats.errors.extend(rename_stats.errors)
 
-        if not dry_run:
-            cleanup_cache(directory)
-
-    except Exception as e:
-        # Cleanup temp files on any error
+    except BaseException as e:  # Ctrl-C too: never leave fonts under temporary names
         if temp_mapping:
             if console:
+                reason = str(e) or "stopped"
                 cs.StatusIndicator("warning").with_explanation(
-                    f"Error during processing, restoring temp files: {e}"
+                    f"Putting the original names back ({reason})"
                 ).emit()
             cleanup_failures = cleanup_temp_files(temp_mapping, dry_run)
             if cleanup_failures > 0 and console:
                 cs.StatusIndicator("warning").with_explanation(
-                    f"{cleanup_failures} temp file(s) could not be restored; "
-                    "check permissions and restore manually if needed."
+                    f"{cleanup_failures} file(s) are still under a temporary name. "
+                    f"Run fontrenamer --recover {directory} to put their names back."
                 ).emit()
         raise
+    finally:
+        log_path = directory / TRANSACTION_FILENAME
+        if not dry_run and log_path.exists() and not any(t.exists() for t in temp_mapping):
+            log_path.unlink()
 
     return stats
 
@@ -2469,30 +2039,8 @@ def analyze_renames(
     for directory, files_in_dir in dirs_to_process.items():
         font_files = [Path(f) for f in files_in_dir]
 
-        cache = load_cache(directory)
-
         font_metadata: Dict[Path, FontMetadata] = {}
-        cached_pairs: List[Tuple[Path, FontMetadata]] = []
-        need_extract: List[Path] = []
-
-        for font_path in font_files:
-            meta = _metadata_from_cache_if_valid(font_path, cache)
-            if meta is not None:
-                cached_pairs.append((font_path, meta))
-            else:
-                need_extract.append(font_path)
-
-        for font_path, metadata in cached_pairs:
-            if _VARIABLE_ONLY and not metadata.is_variable:
-                _ANALYSIS_TALLY["static_skipped"] += 1
-                continue
-            skip_ps_check = metadata.is_variable or stem_mode_allows_missing_postscript(stem_source, rename_all=rename_all)
-            if not skip_ps_check:
-                is_valid, _ = is_valid_postscript_name(metadata.ps_name)
-                if not is_valid:
-                    continue
-            metadata.original_filename = font_path.name
-            font_metadata[font_path] = metadata
+        need_extract: List[Path] = font_files
 
         if need_extract:
             use_parallel = len(need_extract) >= PARALLEL_EXTRACT_THRESHOLD
@@ -2517,7 +2065,6 @@ def analyze_renames(
                     continue
                 if _VARIABLE_ONLY and not metadata.is_variable:
                     _ANALYSIS_TALLY["static_skipped"] += 1
-                    cache[font_path.name] = metadata
                     continue
                 skip_ps_check = metadata.is_variable or stem_mode_allows_missing_postscript(stem_source, rename_all=rename_all)
                 if not skip_ps_check:
@@ -2526,7 +2073,6 @@ def analyze_renames(
                         continue
                 metadata.original_filename = font_path.name
                 font_metadata[font_path] = metadata
-                cache[font_path.name] = metadata
 
         if not font_metadata:
             continue
@@ -2857,11 +2403,11 @@ def recover_orphaned_temp_files(directory: Path) -> int:
         temp_files.extend(directory.glob(f"_tmp_*{ext}"))
         temp_files.extend(directory.glob(f"_tmp_*{ext.upper()}"))
 
+    transaction_path = directory / TRANSACTION_FILENAME
     if not temp_files:
+        transaction_path.unlink(missing_ok=True)
         return 0
 
-    # Try to load transaction log if it exists
-    transaction_path = directory / TRANSACTION_FILENAME
     temp_to_original: Dict[str, str] = {}
 
     if transaction_path.exists():
@@ -2878,58 +2424,43 @@ def recover_orphaned_temp_files(directory: Path) -> int:
         except Exception as e:
             if console:
                 cs.StatusIndicator("warning").with_explanation(
-                    f"Could not read transaction log: {e}"
+                    f"Could not read the rename log: {e}"
                 ).emit()
 
     for temp_file in temp_files:
         original_name = temp_to_original.get(temp_file.name)
         if not original_name:
-            # Try to extract from cache if available
-            cache = load_cache(directory)
-            for cached_name, metadata in cache.items():
-                if metadata.file_path == str(temp_file):
-                    original_name = cached_name
-                    break
-
-        if original_name:
-            original_path = directory / original_name
-            if not original_path.exists():
-                try:
-                    temp_file.rename(original_path)
-                    recovered_count += 1
-                    if console:
-                        cs.StatusIndicator("updated").add_values(
-                            old_value=temp_file.name, new_value=original_name
-                        ).emit()
-                except Exception as e:
-                    if console:
-                        cs.StatusIndicator("error").add_file(
-                            temp_file.name, filename_only=True
-                        ).with_explanation(f"Failed to recover: {e}").emit()
-            else:
-                # Original exists, temp is truly orphaned - delete it
-                try:
-                    temp_file.unlink()
-                    if console:
-                        cs.StatusIndicator("info").add_file(
-                            temp_file.name, filename_only=True
-                        ).with_explanation(
-                            "Removed orphaned temp file (original exists)"
-                        ).emit()
-                except Exception as e:
-                    if console:
-                        cs.StatusIndicator("warning").add_file(
-                            temp_file.name, filename_only=True
-                        ).with_explanation(
-                            f"Could not remove orphaned temp file: {e}"
-                        ).emit()
-        else:
             if console:
                 cs.StatusIndicator("warning").add_file(
                     temp_file.name, filename_only=True
                 ).with_explanation(
                     "Cannot determine original name - manual recovery needed"
                 ).emit()
+            continue
+
+        # Never delete: when another file has taken the old name, this font is put back next to it
+        original_path = directory / original_name
+        counter = 1
+        while original_path.exists():
+            p = Path(original_name)
+            label = "~recovered" if counter == 1 else f"~recovered{counter}"
+            original_path = directory / f"{p.stem}{label}{p.suffix}"
+            counter += 1
+        try:
+            temp_file.rename(original_path)
+            recovered_count += 1
+            if console:
+                cs.StatusIndicator("updated").add_values(
+                    old_value=temp_file.name, new_value=original_path.name
+                ).emit()
+        except Exception as e:
+            if console:
+                cs.StatusIndicator("error").add_file(
+                    temp_file.name, filename_only=True
+                ).with_explanation(f"Failed to recover: {e}").emit()
+
+    if transaction_path.exists() and not any(directory.glob("_tmp_*")):
+        transaction_path.unlink()
 
     return recovered_count
 
@@ -3031,11 +2562,6 @@ Examples:
         ),
     )
     parser.add_argument(
-        "--use-typographic-names",
-        action="store_true",
-        help=argparse.SUPPRESS,
-    )
-    parser.add_argument(
         "--explain-quality",
         action="store_true",
         help="explain why one copy won over another",
@@ -3060,13 +2586,6 @@ Examples:
     global _VARIABLE_ONLY
     _VARIABLE_ONLY = bool(getattr(args, "variable_only", False))
 
-    if args.use_typographic_names:
-        if args.stem != FILENAME_STEM_POSTSCRIPT:
-            parser.error(
-                "--use-typographic-names cannot be combined with -N/--stem; use '-N typo'"
-            )
-        args.stem = FILENAME_STEM_TYPOGRAPHIC
-
     if args.force_family is not None:
         args.force_family = args.force_family.strip()
         if not args.force_family:
@@ -3086,6 +2605,7 @@ Examples:
             path = Path(path_str)
             if path.is_dir():
                 if args.recursive:
+                    recovered_total += recover_orphaned_temp_files(path)
                     for dir_path in path.rglob("*"):
                         if dir_path.is_dir():
                             recovered_total += recover_orphaned_temp_files(dir_path)

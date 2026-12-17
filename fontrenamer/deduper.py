@@ -171,7 +171,7 @@ def get_file_info(file_path: Path) -> FileInfo:
         path=file_path,
         sha256=sha256,
         size=stat.st_size,
-        created=stat.st_ctime,
+        created=getattr(stat, "st_birthtime", stat.st_ctime),  # st_ctime on a Mac is the last rename, not creation
         modified=stat.st_mtime,
     )
 
@@ -634,14 +634,6 @@ def remove_empty_directories(root_dir: Path, verbose: bool = False) -> int:
 # ============================================================================
 
 
-def collect_directory_fonts(directory: Path) -> List[Path]:
-    """Collect font files from directory"""
-    font_files = []
-    for ext in FONT_EXTENSIONS:
-        font_files.extend(directory.glob(f"*{ext}"))
-    return font_files
-
-
 def process_duplicate_file(
     file_info: FileInfo, trash_dir: Path, dry_run: bool, verbose: bool
 ) -> Tuple[bool, int]:
@@ -748,16 +740,15 @@ def process_cross_directory_duplicates(
 
 def process_directory(
     directory: Path,
+    font_files: List[Path],
     strategy: str = "oldest",
     trash_dir: Path = DEFAULT_TRASH_DIR,
     dry_run: bool = False,
     verbose: bool = False,
 ) -> DeduplicationStats:
-    """Process all font files in a single directory"""
+    """Find and set aside duplicates among the given fonts of one directory"""
     stats = DeduplicationStats()
 
-    # Collect font files
-    font_files = collect_directory_fonts(directory)
     if not font_files:
         return stats
 
@@ -1196,6 +1187,7 @@ Keep Strategies:
 
         dir_stats = process_directory(
             directory,
+            files_in_dir,
             strategy=args.keep_strategy,
             trash_dir=args.trash_dir,
             dry_run=args.dry_run,

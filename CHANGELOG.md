@@ -3,6 +3,17 @@
 ## [Unreleased]
 
 ### Fixed
+- Stopping fontrenamer with Ctrl-C while it read the fonts left every file under a temporary name like `_tmp_05c0d903ee53.ttf`, with no record of the old names. A stopped run now puts the names back. Each run also writes a rename log before the first rename, so `--recover` can always restore them.
+- `--recover` deleted a font when another file had taken its old name, without checking that they were the same font. It now never deletes. The font comes back as `Name~recovered.ttf`.
+- `--recover -r` skipped the folder you named and looked only in its subfolders.
+- WOFF2 fonts open on a normal install: the fonttools dependency now includes its WOFF support (brotli). Before, every WOFF2 font was skipped as invalid.
+- `fontdeduper a.otf b.otf` compared every font in the folder and could set aside duplicates you didn't name. It now compares only the files you give it, and also finds files with uppercase extensions like `.OTF`.
+- `fontdeduper -s oldest` kept the copy renamed longest ago, not the one created first. On a Mac it read the time of the last rename or permission change. It now uses the creation date.
+- fontorganizer copied each font and deleted the original, even on the same disk. It now renames when it can, which is much faster on a large library.
+
+### Removed
+- The metadata cache file (`.font_rename_cache_v2.json`). It was written and deleted in the same run, so it never made a run faster. A stray copy left by an old interrupted run can be deleted.
+- The hidden `--use-typographic-names` flag. Use `-N typo`.
 - A variable italic whose upright isn't in the run keeps its Italic word when its filename and names say Italic and it leans like the italics its family pairs with uprights in the same folder. A gentle italic of four or five degrees used to measure too flat to stay Italic on its own and was named Upright. Same FontCore decision as FontFixer.
 
 ## [0.11.1] - 2026-11-27
