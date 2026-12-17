@@ -10,7 +10,7 @@ Font files often arrive with names like `font_final_2.otf` or `ABCD1234.ttf`, ev
 
 - **Renames fonts from their own names**, so `font_final_2.otf` becomes `Probe-Bold.otf`.
 - **Keeps the best copy** when two files are the same font, judged by version, revision and how complete each one is. The others get `~001`, `~002`.
-- **Leaves real differences alone.** Fonts that share a name but differ in weight, slant or size aren't treated as copies.
+- **Leaves real differences alone.** Static fonts that share a name but differ in weight, slant or size aren't treated as copies.
 - **Names variable fonts one consistent way**, from the font's own tables.
 - **Sorts a collection into folders**, A to Z or by maker (`fontorganizer`).
 - **Finds exact duplicates** and moves them to a trash folder you can restore from (`fontdeduper`).

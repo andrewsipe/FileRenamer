@@ -60,8 +60,9 @@
 
     <h2>When two fonts want the same name</h2>
     <p>
-      Fonts that share a name but differ in weight, slant or size are not copies; the name is bad data, so none of them gets it and
-      each keeps its filename, with a warning. For real copies, the best one keeps the name and the rest get <code>~001</code>, <code>~002</code>:
+      Static fonts that share a name but differ in weight, slant or size are not copies. The name is bad data, so none of them gets it and
+      each keeps its filename, with a warning. Variable fonts that get the same name are always treated as copies: the name already
+      says the family, the free axes and the slope, so a basic-Latin web cut is ranked below the full font. For real copies, the best one keeps the name and the rest get <code>~001</code>, <code>~002</code>:
     </p>
     <ol>
       <li>the higher head revision;</li>

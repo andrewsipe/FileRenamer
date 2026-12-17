@@ -1365,8 +1365,11 @@ def assign_final_names(
 
         # One conflict model (fontrenamer/conflict.py): first ask whether these are copies of one font at all.
         # A shared PostScript name on fonts of different weight or slant is bad data, not a duplicate, so nothing
-        # is ranked and each file keeps its own name.
-        if len(metadata_list) > 1 and len(cluster_same_face(metadata_list)) > 1:
+        # is ranked and each file keeps its own name. Variable fonts skip the question: their house name already
+        # spells out the family, axes and slope, so fonts that share it are copies or subsets of one font, ranked
+        # by version and then coverage (a basic-Latin web cut gets ~001).
+        is_variable_group = group_key.startswith("variable:")
+        if len(metadata_list) > 1 and not is_variable_group and len(cluster_same_face(metadata_list)) > 1:
             for meta in metadata_list:
                 rename_map[normalize_path(Path(meta.file_path))] = meta.original_filename or Path(meta.file_path).name
             if console:
@@ -2497,6 +2500,9 @@ Examples:
         """,
     )
 
+    from fontrenamer import __version__
+
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument(
         "paths",
         nargs="*",

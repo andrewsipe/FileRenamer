@@ -10,16 +10,16 @@ from fontTools.pens.ttGlyphPen import TTGlyphPen
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _font(path: Path, *, variable: bool, style="Regular", family="Probe", axes=(("wght", 100, 400, 900),)) -> Path:
+def _font(path: Path, *, variable: bool, style="Regular", family="Probe", axes=(("wght", 100, 400, 900),), extra=0) -> Path:
     fb = FontBuilder(1000, isTTF=True)
-    order = [".notdef", "H"]
+    order = [".notdef", "H"] + [f"g{i}" for i in range(extra)]
     fb.setupGlyphOrder(order)
     fb.setupCharacterMap({72: "H"})
     pen = TTGlyphPen(None)
     for i, pt in enumerate(((50, 0), (50, 700), (450, 700), (450, 0))):
         (pen.moveTo if i == 0 else pen.lineTo)(pt)
     pen.closePath()
-    fb.setupGlyf({".notdef": pen.glyph(), "H": pen.glyph()})
+    fb.setupGlyf({g: pen.glyph() for g in order})
     fb.setupHorizontalMetrics({g: (500, 50) for g in order})
     fb.setupHorizontalHeader(ascent=900, descent=-250)
     fb.setupNameTable({"familyName": family, "styleName": style, "psName": f"{family.replace(' ', '')}-{style}"})
@@ -245,3 +245,29 @@ def test_your_overrides_apply_in_a_real_rename_where_files_sit_under_temporary_n
     _font(folder / "Probe-VariableUpright.ttf", variable=True)  # its tables say upright; the override says italic
     _font(folder / "Other-VariableUpright.ttf", variable=True, family="Other")
     assert _rename(folder) == ["Other-VariableUpright.ttf", "Probe-VariableItalic.ttf"]
+
+
+def test_variable_fonts_that_share_a_name_are_ranked_and_a_subset_gets_the_number(tmp_path):
+    _font(tmp_path / "Probe-Variable.ttf", variable=True)  # a basic cut: 2 glyphs
+    _font(tmp_path / "Probe-Variable copy.ttf", variable=True, extra=40)
+    names = _rename(tmp_path)
+    assert names == ["Probe-VariableUpright.ttf", "Probe-VariableUpright~001.ttf"]
+    from fontTools.ttLib import TTFont
+    assert len(TTFont(tmp_path / "Probe-VariableUpright.ttf").getGlyphOrder()) == 42
+
+
+def test_a_placeholder_filename_gets_the_family_inside_the_font(tmp_path):
+    _font(tmp_path / "File 8.ttf", variable=True, family="Gadget VF")
+    _font(tmp_path / "File101-Variable.ttf", variable=True, family="Widget")
+    assert _rename(tmp_path) == ["Gadget-VariableUpright.ttf", "Widget-VariableUpright.ttf"]
+
+
+def test_identical_copies_do_not_trade_places_on_a_second_run(tmp_path):
+    for name in ("Probe-Variable.ttf", "Probe-Variable copy.ttf", "Probe-Variable copy 2.ttf"):
+        _font(tmp_path / name, variable=True)
+    _rename(tmp_path)
+    second = subprocess.run(
+        [sys.executable, "-m", "fontrenamer.renamer", "--no-preview", "--no-progress", str(tmp_path)],
+        capture_output=True, text=True, cwd=ROOT, timeout=300, stdin=subprocess.DEVNULL,
+    ).stdout
+    assert "Renamed 0, unchanged 3" in second, second[-400:]

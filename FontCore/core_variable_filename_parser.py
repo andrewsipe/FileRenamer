@@ -571,6 +571,31 @@ def slots_usable_for_policy(slots: Optional[VariableFilenameSlots]) -> bool:
     return slots.is_valid
 
 
+# A filename family that names no family: a bare number or a generic word with a number (File 8, File101, 2, Untitled 3)
+_PLACEHOLDER_FAMILY_WORDS = frozenset({"", "file", "font", "fonts", "untitled", "webfont", "unnamed", "noname"})
+_RE_TRAILING_VF = re.compile(r"(?i)(?:[\s_-]*(?:vf|var|variable))+$")
+
+
+def _placeholder_family(slots: Optional[VariableFilenameSlots]) -> bool:
+    if slots is None:
+        return True
+    letters = re.sub(r"[^a-z]", "", (slots.family_text or slots.root_family or "").lower())
+    letters = letters.removesuffix("collection")  # File108Collection: Collection says how many axes are free, not the family
+    return letters in _PLACEHOLDER_FAMILY_WORDS
+
+
+def _family_from_name_table(font) -> Optional[str]:
+    """The typographic family (ID16), else the family (ID1), without a trailing VF or Variable."""
+    if "name" not in font:
+        return None
+    for name_id in (16, 1):
+        value = font["name"].getDebugName(name_id)
+        family = _RE_TRAILING_VF.sub("", value or "").strip()
+        if re.search(r"[A-Za-z]", family):
+            return family
+    return None
+
+
 def resolve_variable_slots(filepath: str, *, name: Optional[str] = None, slope_decision: Optional[str] = None) -> Optional[VariableFilenameSlots]:
     """Variable-font slots for a font file, or None for a static font.
 
@@ -580,17 +605,20 @@ def resolve_variable_slots(filepath: str, *, name: Optional[str] = None, slope_d
     another name (fontrenamer moves files to temporary names first). ``slope_decision`` ("italic" or "upright") is the
     family-wide answer from ``core_slope_resolver``: when given, it settles the slope word instead of the font's own
     flags and names, which go stale. A font with a free slope axis keeps the bare Variable either way.
+    A filename whose family is only a placeholder (File 8, File101, 2) gives no family: the font's own family name is used.
     """
     from FontCore.core_variable_traits import analyze_variable_traits
 
     basename = name or os.path.basename(filepath)
     traits = None
+    table_family = None
     try:
         from fontTools.ttLib import TTFont
 
         font = TTFont(filepath, lazy=True, fontNumber=0, recalcTimestamp=False)
         try:
             traits = analyze_variable_traits(font, filename=basename)
+            table_family = _family_from_name_table(font)
         finally:
             font.close()
     except Exception:
@@ -603,6 +631,8 @@ def resolve_variable_slots(filepath: str, *, name: Optional[str] = None, slope_d
         return None  # a font whose every axis is locked is static in effect
     if slots is None:
         slots = slots_from_plain_filename(basename)
+    if table_family and _placeholder_family(slots):
+        slots = replace(slots, root_family=table_family, family_text=table_family.replace(" ", ""))
     if not slots_usable_for_policy(slots):
         return None
     resolved = apply_variable_traits(slots, traits)

@@ -75,7 +75,8 @@ def coverage_score(meta: Any, group: Sequence[Any]) -> float:
 
 
 def _name(meta: Any) -> str:
-    return str(_get(meta, "file_path", ""))
+    # The name the file had: during a real rename file_path is a random temporary name, which would let identical copies trade places
+    return str(_get(meta, "original_filename", None) or _get(meta, "file_path", ""))
 
 
 def _key(meta: Any, group: Sequence[Any]) -> Tuple:

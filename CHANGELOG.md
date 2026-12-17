@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- Variable fonts with placeholder filenames (`File 8.ttf`, `File101-Variable.ttf`) all got the family "File", so they collided and none was renamed. The family now comes from inside the font when the filename's family is only a placeholder. A real family in the filename still wins.
+- Variable fonts that get the same name are ranked as copies, as you'd expect from duplicates. Before, a foundry's basic-Latin web cut next to the full font counted as a different font, so neither got the name. Now the higher version wins, then the one with more glyphs, languages and features. The others get `~001`. Static fonts keep the glyph-count check.
+- Identical copies could trade names on every run, so a second run reported renames that changed nothing. The tie-break now uses each file's original name instead of its random temporary one.
+
+### Added
+- `--version` on `fontrenamer`, `fontorganizer` and `fontdeduper`.
+
 ## [0.12.0] - 2026-12-17
 
 ### Fixed
