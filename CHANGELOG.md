@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.12.0] - 2026-12-17
 
 ### Fixed
 - Stopping fontrenamer with Ctrl-C while it read the fonts left every file under a temporary name like `_tmp_05c0d903ee53.ttf`, with no record of the old names. A stopped run now puts the names back. Each run also writes a rename log before the first rename, so `--recover` can always restore them.
