@@ -97,3 +97,11 @@ def test_a_font_alone_is_still_renamed(tmp_path):
     make_font(tmp_path / "whatever.ttf")
     run_renamer(tmp_path)
     assert stems(tmp_path) == ["Probe-Regular.ttf"]
+
+
+def test_a_static_web_subset_is_ranked_below_the_full_font(tmp_path):
+    make_font(tmp_path / "a.ttf")  # a basic cut: 2 glyphs
+    make_font(tmp_path / "b.ttf", glyphs=40)
+    run_renamer(tmp_path)
+    assert len(TTFont(tmp_path / "Probe-Regular.ttf").getGlyphOrder()) == 42
+    assert (tmp_path / "Probe-Regular~001.ttf").exists()

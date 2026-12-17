@@ -127,11 +127,14 @@ def test_same_weight_and_slant_is_the_same_face():
     [
         M("b.ttf", weight_class=700),
         M("b.ttf", is_italic=True),
-        M("b.ttf", glyph_count=900),
     ],
 )
-def test_different_weight_slant_or_size_is_a_different_face(other):
+def test_different_weight_or_slant_is_a_different_face(other):
     assert not same_face(M("a.ttf"), other)
+
+
+def test_a_subset_with_fewer_glyphs_is_the_same_face():
+    assert same_face(M("full.ttf", glyph_count=623), M("basic.ttf", glyph_count=2))
 
 
 def test_unknown_weight_or_slant_is_not_evidence_against():

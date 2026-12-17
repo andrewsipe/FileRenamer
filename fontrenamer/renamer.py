@@ -1375,7 +1375,7 @@ def assign_final_names(
             if console:
                 cs.StatusIndicator("warning").add_message(
                     f"{group_key.split('|')[0]} is the name of {len(metadata_list)} different fonts "
-                    "(they differ in weight, slant or size), so none of them was renamed to it"
+                    "(they differ in weight or slant), so none of them was renamed to it"
                 ).emit()
             continue
 
@@ -2522,7 +2522,7 @@ Examples:
         "-ra",
         "--rename-all",
         action="store_true",
-        help="rename files even when their PostScript name is invalid (fonts that share a name but differ in weight, slant or size are still left alone)",
+        help="rename files even when their PostScript name is invalid (fonts that share a name but differ in weight or slant are still left alone)",
     )
     parser.add_argument(
         "-v",

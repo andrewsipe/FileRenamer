@@ -3,8 +3,9 @@
 When several fonts want the same name, two questions decide what happens:
 
 1. Are they really the same font (a duplicate, an older copy, a WOFF made from a TTF)? `cluster_same_face` says so.
-   Fonts that share a name but differ in weight, slant or size are not duplicates: the shared name is bad data, so
-   nothing is ranked and nothing is renamed to it.
+   Fonts that share a name but differ in weight or slant are not duplicates: the shared name is bad data, so
+   nothing is ranked and nothing is renamed to it. A different glyph count is not a different font: a foundry's basic-Latin
+   web cut is a subset of the full font, so it is ranked as a copy and gets ~001.
 2. Which copy keeps the clean name? `rank` orders them:
      1. the higher head revision;
      2. the higher version string (nameID 5), for fonts whose revision ties;
@@ -32,7 +33,6 @@ WEIGHT_GLYPHS = 100
 
 _VALUABLE_FEATURES = {"kern", "liga", "dlig", "smcp", "c2sc", "onum", "lnum", "tnum", "frac", "sups", "subs"}
 _VERSION_RE = re.compile(r"(\d+(?:\.\d+)?)")
-GLYPH_COUNT_TOLERANCE = 0.10
 
 
 def parse_version(text: Optional[str]) -> Optional[float]:
@@ -118,7 +118,7 @@ def explain_winner(winner: Any, runner_up: Any, group: Optional[Sequence[Any]] =
 
 
 def same_face(a: Any, b: Any) -> bool:
-    """True when two fonts could be copies of one face: same weight and slant, glyph counts within 10%.
+    """True when two fonts could be copies of one face: same weight and slant (a subset with fewer glyphs counts).
 
     Unknown weight or slant never counts against. A variable font may pair with a static of another weight
     (its default instance is not the weight of the static it sits next to).
@@ -129,9 +129,6 @@ def same_face(a: Any, b: Any) -> bool:
         return False
     ia, ib = _get(a, "is_italic", None), _get(b, "is_italic", None)
     if ia is not None and ib is not None and bool(ia) != bool(ib):
-        return False
-    ga, gb = _get(a, "glyph_count", 0), _get(b, "glyph_count", 0)
-    if ga and gb and abs(ga - gb) > GLYPH_COUNT_TOLERANCE * max(ga, gb):
         return False
     return True
 

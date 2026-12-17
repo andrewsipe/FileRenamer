@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- Static fonts that share a PostScript name and differ only in glyph count are now ranked as copies, like variable fonts. A foundry's basic-Latin web cut next to the full font used to leave both under their old names. Now the full font gets the clean name and the cut gets `~001`. Fonts that differ in weight or slant are still left alone.
+
 ## [0.13.1] - 2026-12-17
 
 ### Fixed

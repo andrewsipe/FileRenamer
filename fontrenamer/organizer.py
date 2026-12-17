@@ -496,7 +496,7 @@ def extract_font_organization_data(
     # Assign final names: the best copy keeps the clean name, the rest get ~001, ~002 (fontrenamer/conflict.py)
     rename_map: Dict[Path, str] = {}
     for ps_name, metadata_list in ps_name_groups.items():
-        # Fonts that share a PostScript name but differ in weight, slant or size are not copies of one font:
+        # Fonts that share a PostScript name but differ in weight or slant are not copies of one font:
         # rank nothing, keep each file's own name (fontrenamer/conflict.py)
         if len(metadata_list) > 1 and len(cluster_same_face(metadata_list)) > 1:
             for meta in metadata_list:
@@ -504,7 +504,7 @@ def extract_font_organization_data(
             if console:
                 cs.StatusIndicator("warning").add_message(
                     f"{ps_name} is the name of {len(metadata_list)} different fonts "
-                    "(they differ in weight, slant or size), so each keeps its own filename"
+                    "(they differ in weight or slant), so each keeps its own filename"
                 ).emit()
             continue
 
