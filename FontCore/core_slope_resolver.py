@@ -23,7 +23,11 @@ upright beside a partner that leans is probably a swapped pair of files, and bot
    and flags. When the evidence conflicts, or nothing separates the two, both stay Upright and the pair is flagged for a
    person to look at.
 
-A variable font looks for its pair in its own folder first, then in the others. A font with a free ``ital`` or ``slnt`` axis holds both slopes and takes no part. The lean is measured from the outlines
+A variable font looks for its pair in its own folder first, then in the others. A font with a free ``ital`` or ``slnt`` axis
+holds both slopes and is not decided here.
+
+**An italic still without a partner** is compared with the most upright font of its family that isn't an italic itself, static
+or variable, whatever its weight (``_against_family``). The lean is measured from the outlines
 (``core_slant_measure``), never read from ``post.italicAngle``, which is often wrong. Nothing here changes a font.
 """
 
@@ -72,8 +76,9 @@ class FontEvidence:
     signed: Optional[float] = None  # the lean with its direction, negative to the right
     clean: bool = False  # the stems agree on the lean; otherwise it comes from whole letter shapes
     named: bool = False  # the style name has a slope word
-    names: tuple = ()  # (family, style words) from the filename, then from the name records
     weight: tuple = ()  # usWeightClass and usWidthClass
+    # (family, style words) from the filename, then from the name records; a variable font has no style words here
+    names: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -185,7 +190,11 @@ def gather_evidence(path: str, name: Optional[str] = None) -> FontEvidence:
             stat = _stat_vote(font)
         name_table = font["name"]
         names = " ".join(filter(None, (name_table.getDebugName(i) for i in (2, 4, 6, 17))))
-        static = {} if "fvar" in font else _static_evidence(font, stem)
+        if "fvar" in font:
+            family = re.split("-|variable", stem, flags=re.I)[0], re.split("variable", name_table.getDebugName(16) or name_table.getDebugName(1) or "", flags=re.I)[0]
+            static = {"names": tuple(_split_name(f, "") for f in family)}
+        else:
+            static = _static_evidence(font, stem)
         os2 = font["OS/2"].fsSelection if "OS/2" in font else 0
         mac = font["head"].macStyle if "head" in font else 0
         return FontEvidence(
@@ -195,7 +204,7 @@ def gather_evidence(path: str, name: Optional[str] = None) -> FontEvidence:
             filename=filename_slope(path, name),
             names_italic=bool(_ITALIC_WORD.search(names)),
             bits_italic=bool(os2 & 1 or os2 & (1 << 9) or mac & 2),
-            lean=None if free or static else _lean_of(font),
+            lean=None if free or "static" in static else _lean_of(font),
             declared=round(float(font["post"].italicAngle), 2) if "post" in font else 0.0,
             glyphs=font["maxp"].numGlyphs if "maxp" in font else 0,
             free_slope=free,
@@ -376,12 +385,9 @@ def _name_key(family: str, words: Iterable[str]) -> str:
 def _static(fonts: list) -> list:
     """Static fonts: compare each with the upright of its family (see the module docstring)."""
     by_name: dict = {}
-    families: dict = {}
     for e in fonts:
         for family, words in e.names:
             by_name.setdefault(_name_key(family, words), []).append(e)
-            if family:
-                families.setdefault(family, []).append(e)
 
     def nearest(e, found):
         """The most upright of these, from the font's own folder when there is one."""
@@ -436,12 +442,7 @@ def _static(fonts: list) -> list:
                    f"its upright is {other}" + ("" if away(e, q) else ", and the lean does not separate them"), q=q)
             pairs[q.path] = e
             continue
-        # No upright of its own weight: the other uprights of the family can still show that it leans.
-        mates = [m for family, _ in e.names for m in families.get(family, ()) if not m.named and m.clean and abs(m.signed) < 1.0]
-        if e.signed is not None and abs(e.signed) >= LONE_ITALIC_LEAN and mates:
-            decide(e, "italic", "medium", "pair", f"leans {abs(e.signed):g} degrees, and the uprights of its family don't", q=mates[0])
-        else:
-            decide(e, "upright", "low", "lone", "named Italic, but there is no upright to compare it with")
+        decide(e, "upright", "low", "lone", "no upright of its own weight and width")
     for path, italic in pairs.items():
         d = out[path]
         if d.slope == "upright":
@@ -449,6 +450,47 @@ def _static(fonts: list) -> list:
             out[path] = replace(d, role="swap" if swap else "pair", partner=italic.path, review=swap,
                                 reasons=out[italic.path].reasons if swap else (f"its italic is {Path(italic.name or italic.path).name}",))
     return list(out.values())
+
+
+def _against_family(out: dict, evidence: dict) -> None:
+    """An italic without a partner of its own: the most upright font of its family, static or variable, can still show that it
+    leans. The last reason of each says what a person needs to know."""
+    def lean(e):
+        return e.signed if e.static else 0.0 if e.free_slope else e.lean  # a free slope axis holds an upright
+
+    families: dict = {}
+    for path, d in out.items():
+        e = evidence[path]
+        if d.slope in ("upright", "free") and not e.named and e.filename not in ("italic", "alt") and lean(e) is not None:
+            for family in {f for f, _ in e.names if f}:
+                families.setdefault(family, []).append(e)
+    for path, d in list(out.items()):
+        e = evidence[path]
+        if d.role != "lone" or not (e.named or not e.static and (d.slope == "italic" or e.filename == "italic")):
+            continue
+        q = min((m for f, _ in e.names for m in families.get(f, ())), key=lambda m: abs(lean(m)), default=None)
+        called = "named Italic" if e.named or e.filename in ("italic", "alt") else "marked Italic"
+        mine = lean(e)
+        if q is None:
+            out[path] = replace(d, reasons=(*d.reasons, f"{called}, but this run has no upright of its family to compare it with"))
+            continue
+        other, its = Path(q.name or q.path).name, abs(lean(q))
+        # A variable font's lean has no direction, so only two static fonts can lean opposite ways.
+        gap = 0.0 if mine is None else abs(mine - lean(q)) if e.static and q.static else abs(mine) - its
+        if mine is None:
+            why = f"{called}, but its lean can't be measured"
+        elif abs(mine) < LONE_ITALIC_LEAN:
+            why = f"{called}, but its letters hardly lean, so nothing shows that it's an Italic"
+        elif gap < LEAN_MARGIN:
+            why = f"{called}, but it leans {abs(mine):g} degrees and {other} leans {its:g}, so its name may be wrong"
+        elif its >= LONE_ITALIC_LEAN:
+            why = f"{called}, but the most upright font of its family leans too ({other}, {its:g} degrees)"
+        else:
+            why = f"leans {abs(mine):g} degrees, and {other} leans {its:g}"
+            out[path] = SlopeDecision(path, "italic", "medium", "pair", (why,), False, q.path,
+                                      (() if e.bits_italic else ("bits",)) if e.static else _differs(e, "italic"))
+            continue
+        out[path] = replace(d, reasons=(*d.reasons, why), partner=q.path)
 
 
 def load_overrides(path: Optional[str] = None) -> list:
@@ -518,6 +560,7 @@ def resolve_slopes(evidence: Iterable[FontEvidence], overrides: Optional[list] =
         else:
             for d in _group(members):
                 out[d.path] = d
+    _against_family(out, by_path)
     return _apply_overrides(list(out.values()), by_path, load_overrides() if overrides is None else overrides)
 
 
