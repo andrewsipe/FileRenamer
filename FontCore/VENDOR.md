@@ -3,7 +3,7 @@
 fontrenamer ships a minimal copy of [FontCore](https://github.com/andrewsipe/FontCore)
 so it installs without the full library, a submodule, or a symlink.
 
-**Source:** FontCore 0.26.0 (`v0.26.0-6-g582711a`)
+**Source:** FontCore 0.27.0 (`v0.27.0-1-g9382113`)
 
 **Do not edit these files here.** Fix them in FontCore, then re-sync.
 

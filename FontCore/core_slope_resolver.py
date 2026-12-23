@@ -77,7 +77,7 @@ class FontEvidence:
     signed: Optional[float] = None  # the lean with its direction, negative to the right
     clean: bool = False  # the stems agree on the lean; otherwise it comes from whole letter shapes
     named: bool = False  # the style name has a slope word
-    weight: tuple = ()  # usWeightClass and usWidthClass
+    weight: tuple = ()  # usWeightClass, and the usWidthClass it should have
     # (family, style words) from the filename, then from the name records; a variable font has no style words here
     names: tuple = ()
 
@@ -168,7 +168,7 @@ def _static_evidence(font: Any, stem: str) -> dict:
     return {"static": True, "signed": None if lean is None else round(lean, 2), "clean": clean,
             "named": bool(_STATIC_WORD.search(style) or _STATIC_WORD.search(own)),
             "names": (_split_name(head, style), _split_name(family, own)),
-            "weight": (os2.usWeightClass, os2.usWidthClass) if os2 else ()}
+            "weight": (os2.usWeightClass, width_number(stem, os2.usWidthClass)) if os2 else ()}
 
 
 def gather_evidence(path: str, name: Optional[str] = None) -> FontEvidence:
@@ -524,28 +524,60 @@ _WEIGHT_RANK = {"thin": 1, "extralight": 1, "ultralight": 1, "light": 2, "": 3, 
 _WEIGHT_NAME = re.compile(r"\b(?:(extra|ultra|semi|demi) ?)?(thin|light|medium|bold|black)\b")
 
 
-def weight_order_notes(evidence: Iterable[FontEvidence]) -> list[str]:
-    """One line for each family where a heavier weight name has a usWeightClass that isn't higher than a lighter one's. 900 is the
-    usual top, so Black and Extrablack may share it."""
+# OpenType's own numbers for the width words it names. Extended is the usual other word for Expanded.
+_WIDTH_NUMBER = {"ultracondensed": 1, "extracondensed": 2, "condensed": 3, "semicondensed": 4,
+                 "semiexpanded": 6, "expanded": 7, "extraexpanded": 8, "ultraexpanded": 9,
+                 "semiextended": 6, "extended": 7, "extraextended": 8, "ultraextended": 9}
+_WIDTH_NAME = re.compile(r"\b(?:(x+|extra|ultra|semi|demi) ?)?(condensed|compressed|compact|narrow|tight|expanded|extended|wide)\b")
+
+
+def width_number(filename: str, stored: int) -> int:
+    """The usWidthClass a static font should have. One that still says 5 (normal) gets OpenType's number for a standard width word
+    in its filename's style. Any other number, or another word such as Narrow, is left for a person."""
+    if stored != 5:
+        return stored
+    m = _WIDTH_NAME.search(" ".join(_split_name("", Path(filename).stem.partition("-")[2])[1]))
+    return _WIDTH_NUMBER.get("".join(filter(None, m.groups())), stored) if m else stored
+
+
+def _width_rank(word: str) -> int:
+    """Narrower than normal, normal or wider. Families disagree about the order of Compressed, Condensed and Narrow."""
+    return 0 if not word else 1 if word.endswith(("expanded", "extended", "wide")) else -1
+
+
+def _out_of_order(evidence: Iterable[FontEvidence], word: re.Pattern, rank, number: int, top: int) -> list[tuple]:
+    """One ((lower name, its number), (higher name, its number)) for each family where the higher one's number isn't higher."""
     groups: dict = {}
     for e in evidence:
         if e.static and not e.error and e.names and e.weight:
             family, words = e.names[0]
             text = " ".join(words)
-            m = _WEIGHT_NAME.search(text)
-            rank = _WEIGHT_RANK.get("".join(filter(None, m.groups())) if m else "")
-            if rank:
-                rest = " ".join(_WEIGHT_NAME.sub(" ", text, count=1).split())  # Condensed is compared with Condensed
-                groups.setdefault(family, {}).setdefault(rest, []).append((rank, e.weight[0], Path(e.name or e.path).name))
-    notes = []
+            m = word.search(text)
+            place = rank("".join(filter(None, m.groups())) if m else "")
+            if place is not None:
+                rest = " ".join(word.sub(" ", text, count=1).split())  # only the word being ranked may differ
+                groups.setdefault(family, {}).setdefault(rest, []).append((place, e.weight[number], Path(e.name or e.path).name))
+    out = []
     for family in sorted(groups):
         for fonts in groups[family].values():
-            hit = next(((a, b) for a, b in combinations(sorted(fonts), 2) if a[0] < b[0] and a[1] >= b[1] and b[1] < 900), None)
+            hit = next(((a[1:], b[1:]) for a, b in combinations(sorted(fonts), 2) if a[0] < b[0] and a[1] >= b[1] and b[1] < top), None)
             if hit:
-                (_, light, lighter), (_, heavy, heavier) = hit
-                notes.append(f"{heavier} has weight number {heavy}, and the lighter {lighter} has {light}")
+                out.append(hit)
                 break
-    return notes
+    return out
+
+
+def weight_order_notes(evidence: Iterable[FontEvidence]) -> list[str]:
+    """One line for each family where a heavier weight name has a usWeightClass that isn't higher than a lighter one's. 900 is the
+    usual top, so Black and Extrablack may share it."""
+    return [f"{heavier} has weight number {heavy}, and the lighter {lighter} has {light}"
+            for (light, lighter), (heavy, heavier) in _out_of_order(evidence, _WEIGHT_NAME, _WEIGHT_RANK.get, 0, 900)]
+
+
+def width_order_notes(evidence: Iterable[FontEvidence]) -> list[str]:
+    """One line for each family where a wider style has a usWidthClass that isn't higher than a narrower one's."""
+    return [f"{wider} has width number {wide}, and the narrower {narrower} has {narrow}"
+            for (narrow, narrower), (wide, wider) in _out_of_order(evidence, _WIDTH_NAME, _width_rank, 1, 10)]
 
 
 def load_overrides(path: Optional[str] = None) -> list:
@@ -631,4 +663,4 @@ def decide_slopes(paths: Iterable[str]) -> list[SlopeDecision]:
     return resolve_slopes([gather_evidence(str(p)) for p in paths])
 
 
-__all__ = ["is_bold", "weight_order_notes", "load_overrides", "clear_decisions", "decide_slopes", "FontEvidence", "SlopeDecision", "gather_evidence", "resolve_slopes", "family_key", "filename_slope"]
+__all__ = ["is_bold", "weight_order_notes", "width_number", "width_order_notes", "load_overrides", "clear_decisions", "decide_slopes", "FontEvidence", "SlopeDecision", "gather_evidence", "resolve_slopes", "family_key", "filename_slope"]
