@@ -1,6 +1,6 @@
 # FileRenamer
 
-**Version 0.14.1** · [Docs](https://andrewsipe.github.io/FileRenamer/)
+**Version 0.14.2** · [Docs](https://andrewsipe.github.io/FileRenamer/)
 
 Font files often arrive with names like `font_final_2.otf` or `ABCD1234.ttf`, even though each font knows its own proper name. And once a collection grows, you end up with the same font saved three times under three names.
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.14.2] - 2026-12-22
 
 FontCore 0.24.0 vendored (see `FontCore/VENDOR.md`).
 
