@@ -589,9 +589,10 @@ def _family_from_name_table(font) -> Optional[str]:
     """The typographic family (ID16), else the family (ID1), without the words VF, Var, Variable and subset."""
     if "name" not in font:
         return None
+    from FontCore.core_variable_traits import name_text
+
     for name_id in (16, 1):
-        value = font["name"].getDebugName(name_id)
-        family = " ".join(_RE_NOT_FAMILY_WORDS.sub(" ", value or "").split())
+        family = " ".join(_RE_NOT_FAMILY_WORDS.sub(" ", name_text(font, name_id)).split())
         if re.search(r"[A-Za-z]", family):
             return family
     return None

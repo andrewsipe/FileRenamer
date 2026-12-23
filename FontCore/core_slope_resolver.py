@@ -145,8 +145,11 @@ def _split_name(family: str, style: str) -> tuple:
 
 def _static_evidence(font: Any, stem: str) -> dict:
     from FontCore.core_slant_measure import STAIR_GAP, UPRIGHT_LIMIT, measure_slant, shape_slant
+    from FontCore.core_variable_traits import name_text
 
-    get = font["name"].getDebugName
+    def get(name_id: int) -> str:
+        return name_text(font, name_id)
+
     stem = re.sub(r"~\d+$", "", stem)
     head, hyphen, style = stem.partition("-")  # the first hyphen: Probe-Stencil-Italic-Bold
     if not hyphen:  # no style slot: every word but the first may be one
@@ -173,7 +176,7 @@ def gather_evidence(path: str, name: Optional[str] = None) -> FontEvidence:
     by when the file sits under another name for now (a rename's temporary name)."""
     from fontTools.ttLib import TTFont
 
-    from FontCore.core_variable_traits import _stat_vote, analyze_variable_traits
+    from FontCore.core_variable_traits import _stat_vote, analyze_variable_traits, name_text
 
     try:
         font = TTFont(path, lazy=True, fontNumber=0, recalcTimestamp=False)
@@ -189,10 +192,9 @@ def gather_evidence(path: str, name: Optional[str] = None) -> FontEvidence:
                                 if a.axisTag not in ("ital", "slnt")))
         else:
             stat = _stat_vote(font)
-        name_table = font["name"]
-        names = " ".join(filter(None, (name_table.getDebugName(i) for i in (2, 4, 6, 17))))
+        names = " ".join(filter(None, (name_text(font, i) for i in (2, 4, 6, 17))))
         if "fvar" in font:
-            family = re.split("-|variable", stem, flags=re.I)[0], re.split("variable", name_table.getDebugName(16) or name_table.getDebugName(1) or "", flags=re.I)[0]
+            family = re.split("-|variable", stem, flags=re.I)[0], re.split("variable", name_text(font, 16) or name_text(font, 1), flags=re.I)[0]
             static = {"names": tuple(_split_name(f, "") for f in family)}
         else:
             static = _static_evidence(font, stem)

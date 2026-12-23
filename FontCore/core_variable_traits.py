@@ -83,9 +83,21 @@ class VariableTraits:
         return "".join(words) or None
 
 
+def name_text(font: Any, name_id: int) -> str:
+    """A name from the font, the Windows English one first. Older fontTools, the only kind Python 3.10 gets, take the Mac one first."""
+    names = font["name"]
+    for record in names.names:
+        if (record.nameID, record.platformID, record.langID) == (name_id, 3, 0x409):
+            try:
+                return record.toUnicode() or names.getDebugName(name_id) or ""
+            except UnicodeDecodeError:
+                continue
+    return names.getDebugName(name_id) or ""
+
+
 def _name(font: Any, name_id: int) -> str:
     try:
-        return font["name"].getDebugName(name_id) or ""
+        return name_text(font, name_id)
     except Exception:
         return ""
 
