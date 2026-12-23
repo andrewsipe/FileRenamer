@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+FontCore 0.24.0 vendored (see `FontCore/VENDOR.md`).
+
+### Fixed
+- A variable font named Italic stays Italic when its letters stand upright and its upright partner isn't in the run.
+
 ## [0.14.1] - 2026-12-22
 
 ### Fixed

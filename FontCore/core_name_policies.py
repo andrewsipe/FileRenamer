@@ -156,7 +156,10 @@ class RibbiDecision:
     notes: tuple[str, ...] = ()
 
 
-_SLOPE_LIKE = {"oblique", "slanted", "slant", "backslanted", "backslant", "inclined", "cursive", "kursiv"}
+# A style with one of these words is an Italic, whatever its angle: upright italics exist. Reverse is not here, it can also
+# mean white on black.
+_SLOPE_LIKE = {"italic", "oblique", "slanted", "slant", "backslanted", "backslant", "inclined", "reclined", "cursive",
+               "corsiva", "kursiv", "rotalic", "tiltalic", "retalic"}
 
 _FS_ITALIC, _FS_BOLD = 0x0001, 0x0020
 _MAC_BOLD, _MAC_ITALIC = 0x0001, 0x0002
@@ -176,9 +179,9 @@ def decide_ribbi(
 
     - Bold: the word Bold in the style. Flags decide only when the style says nothing at all.
       usWeightClass is not used (it is not always 700).
-    - Italic: the word Italic in the style. When the style says nothing at all, the flags decide, then a
-      measured angle with |angle| >= ITALIC_ANGLE_FLOOR (forward or back slants). A name that says
-      Italic is never demoted by a flat angle, and a slanted font whose name says nothing about slope
+    - Italic: a slope word in the style (Italic, Oblique, Cursive, ...). When the style says nothing at all, the
+      flags decide, then a measured angle with |angle| >= ITALIC_ANGLE_FLOOR (forward or back slants). A
+      slope word is never demoted by a flat angle, and a slanted font whose name says nothing about slope
       keeps Regular; both return a note instead.
     """
     text = normalize_empty(style) or ""
@@ -191,20 +194,17 @@ def decide_ribbi(
 
     notes: list[str] = []
     slanted = italic_angle is not None and abs(italic_angle) >= ITALIC_ANGLE_FLOOR
-    italic = "italic" in words
-    if not italic and says_nothing:
-        italic = bool(fs_selection & _FS_ITALIC or mac_style & _MAC_ITALIC)
-    # The angle can add Italic only when the style names a slope (Oblique, Backslant, Cursive, ...) or
-    # says nothing. Any other style (a weight, Regular, a width, or a bespoke word like Bulky) is an
-    # upright name, so a slanted design keeps Regular: a script is not an italic variant, and an
-    # unknown word next to an Italic sibling must not collide with it (PolySansMono Bulky / Bulky Italic).
-    might_name_slope = says_nothing or bool(words & _SLOPE_LIKE)
-    if not italic and slanted and might_name_slope:
-        italic = True
+    slope_words = words & _SLOPE_LIKE
+    italic = bool(slope_words)
+    # The flags and the angle can add Italic only when the style says nothing. Any other style (a weight, Regular, a
+    # width, or a bespoke word like Bulky) is an upright name, so a slanted design keeps Regular: a script is
+    # not an italic variant, and an unknown word next to an Italic sibling must not collide with it.
+    if says_nothing:
+        italic = bool(fs_selection & _FS_ITALIC or mac_style & _MAC_ITALIC) or slanted
     if slanted and not italic:
         notes.append(f"the italic angle is {italic_angle:g} degrees but the name does not say Italic")
-    if "italic" in words and italic_angle is not None and not slanted:
-        notes.append(f"the name says Italic but the italic angle is {italic_angle:g} degrees")
+    if slope_words and italic_angle is not None and not slanted:
+        notes.append(f"the name says {min(slope_words).capitalize()} but the italic angle is {italic_angle:g} degrees")
 
     subfamily = "Bold Italic" if bold and italic else "Bold" if bold else "Italic" if italic else "Regular"
     return RibbiDecision(subfamily, bold, italic, tuple(notes))
