@@ -651,6 +651,49 @@ def resolve_slopes(evidence: Iterable[FontEvidence], overrides: Optional[list] =
     return _apply_overrides(list(out.values()), by_path, load_overrides() if overrides is None else overrides)
 
 
+# Words that say how far or which way a slant leans. Directly before a slope word they belong to it: Light SuperSlant.
+_SLANT_KIND = {"super", "ultra", "extra", "reverse", "back", "negative"}
+
+
+def italic_links(evidence: Iterable[FontEvidence], decisions: Iterable[SlopeDecision]) -> dict[str, str]:
+    """italic path -> path of its upright, for the one static italic of each upright that takes the Italic place beside it.
+
+    The only one takes it, whatever its slope word. Of several: the one named Italic, else the one with a plain slope word
+    (Slant, not SuperSlant), else the one that leans forward the least. With no forward lean, none does."""
+    slopes = {d.path: d.slope for d in decisions if not d.review}
+    fonts = [e for e in evidence if e.static and e.names and e.path in slopes]
+
+    def normal(e):  # Normal and Regular can be two styles of one family
+        return tuple(sorted(w for w in _NEUTRAL - {"regular"} if w in Path(e.name or e.path).stem.partition("-")[2].lower()))
+
+    uprights: dict = {}
+    for e in fonts:
+        if not e.named and slopes[e.path] == "upright":
+            uprights.setdefault(e.names[0], {}).setdefault(normal(e), e.path)
+    rivals: dict = {}  # upright -> style words -> its fonts; copies in other formats have the same words
+    for e in fonts:
+        family, words = e.names[0]
+        at = next((i for i, w in enumerate(words) if _STATIC_WORD.fullmatch(w.capitalize())), None)
+        if slopes[e.path] != "italic" or at is None or "upright" in Path(e.name or e.path).stem.lower():
+            continue
+        start = at
+        while (family, words[:start] + words[at + 1:]) not in uprights and start and (words[start - 1] in _SLANT_KIND or words[start - 1].isdigit()):
+            start -= 1
+        found = uprights.get((family, words[:start] + words[at + 1:]))
+        if found:
+            upright = found.get(normal(e)) or next(iter(found.values()))
+            rivals.setdefault(upright, {}).setdefault((words, normal(e)), []).append((e, start == at, words[at]))
+    out = {}
+    for upright, styles in rivals.items():
+        plain = {w: f for w, f in styles.items() if f[0][1]}
+        pool = {w: f for w, f in plain.items() if f[0][2].startswith("it")} or plain or styles
+        if len(pool) > 1:
+            forward = [(-f[0][0].signed, w) for w, f in pool.items() if (f[0][0].signed or 0) < 0]
+            pool = {w: pool[w] for _, w in sorted(forward)[:1]}
+        out.update({e.path: upright for f in pool.values() for e, _, _ in f})
+    return out
+
+
 def clear_decisions(decisions: Iterable[SlopeDecision]) -> dict:
     """path -> "italic" | "upright" for the decisions a tool may act on: not flagged, and not a free slope axis."""
     import os
@@ -663,4 +706,4 @@ def decide_slopes(paths: Iterable[str]) -> list[SlopeDecision]:
     return resolve_slopes([gather_evidence(str(p)) for p in paths])
 
 
-__all__ = ["is_bold", "weight_order_notes", "width_number", "width_order_notes", "load_overrides", "clear_decisions", "decide_slopes", "FontEvidence", "SlopeDecision", "gather_evidence", "resolve_slopes", "family_key", "filename_slope"]
+__all__ = ["is_bold", "weight_order_notes", "width_number", "width_order_notes", "load_overrides", "italic_links", "clear_decisions", "decide_slopes", "FontEvidence", "SlopeDecision", "gather_evidence", "resolve_slopes", "family_key", "filename_slope"]
