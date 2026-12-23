@@ -8,9 +8,10 @@ Regular is the safe assumption, and an italic is the alternative to an upright o
 **Static fonts** (``_static``) are compared by their measured lean. The partner of a font is one of the same family whose name
 is the same less a word or two, so no list of slope words is needed: Turbo, Back or Left find their upright like Italic does.
 The folder does not matter. A font that leans away from its partner on clean stems is Italic, whatever it is called. One named
-Italic is Italic when its family has an upright for it, even with upright letters (upright italics exist). Everything else is
-Regular: a script, a family with one shared lean, and an Italic with no upright to compare it with. An Italic that stands
-upright beside a partner that leans is probably a swapped pair of files, and both are left for a person.
+Italic is Italic when its family has an upright for it, even with upright letters (upright italics exist). With no upright in the run,
+the name and the lean must agree: named Italic and leaning is Italic. Everything else is Regular: a script, and a family with
+one shared lean. An Italic that stands upright beside a partner that leans is probably a swapped pair of files, and both are
+left for a person. The whole policy, Bold included, is in DECISIONS.md, "Policy: Regular, Italic and Bold".
 
 **Variable fonts** are paired by name and axes:
 
@@ -472,7 +473,13 @@ def _against_family(out: dict, evidence: dict) -> None:
         called = "named Italic" if e.named or e.filename in ("italic", "alt") else "marked Italic"
         mine = lean(e)
         if q is None:
-            out[path] = replace(d, reasons=(*d.reasons, f"{called}, but this run has no upright of its family to compare it with"))
+            alone = "this run has no upright of its family"
+            if e.static and mine is not None and abs(mine) >= LONE_ITALIC_LEAN:
+                out[path] = SlopeDecision(path, "italic", "medium", "lone", (f"{called} and leans {abs(mine):g} degrees, and {alone}",),
+                                          differs=() if e.bits_italic else ("bits",))
+                continue
+            shown = "" if not e.static else ", and its lean can't be measured" if mine is None else ", and its letters hardly lean"
+            out[path] = replace(d, reasons=(*d.reasons, f"{called}, but {alone} to compare it with{shown}"))
             continue
         other, its = Path(q.name or q.path).name, abs(lean(q))
         # A variable font's lean has no direction, so only two static fonts can lean opposite ways.
@@ -491,6 +498,52 @@ def _against_family(out: dict, evidence: dict) -> None:
                                       (() if e.bits_italic else ("bits",)) if e.static else _differs(e, "italic"))
             continue
         out[path] = replace(d, reasons=(*d.reasons, why), partner=q.path)
+
+
+def is_bold(font: Any, filename: str) -> bool:
+    """Bold is the word Bold in the style, on its own: Semibold and Extrabold are not. The filename's style decides, or the
+    font's own style name when the filename names no weight. The flags and usWeightClass are never asked."""
+    from FontCore.core_filename_parts_parser import format_pascal_words, parse_filename
+    from FontCore.core_font_style_dictionaries import has_weight_word, join_style_compounds
+
+    names = font["name"] if "name" in font else None
+    own = names and (names.getName(17, 3, 1, 0x409) or names.getName(2, 3, 1, 0x409) or names.getDebugName(17) or names.getDebugName(2))
+    for style in (parse_filename(Path(filename).name).subfamily, format_pascal_words(str(own or ""))):
+        style = _STATIC_WORD.sub(" ", style).replace("-", " ")  # BOLDITALIC and Semi-Bold
+        style = join_style_compounds(re.sub(r"\bX+ ?(?=Bold)", "Extra ", style)) or ""  # XXBold is heavier than Bold
+        if has_weight_word(style):
+            return "bold" in style.lower().split()
+    return False
+
+
+# Only names with one clear place in the order. Thin and Extralight share one, because families disagree about them.
+_WEIGHT_RANK = {"thin": 1, "extralight": 1, "ultralight": 1, "light": 2, "": 3, "medium": 4, "semibold": 5, "demibold": 5, "bold": 6,
+                "extrabold": 7, "ultrabold": 7, "black": 8, "extrablack": 9, "ultrablack": 9}
+_WEIGHT_NAME = re.compile(r"\b(?:(extra|ultra|semi|demi) ?)?(thin|light|medium|bold|black)\b")
+
+
+def weight_order_notes(evidence: Iterable[FontEvidence]) -> list[str]:
+    """One line for each family where a heavier weight name has a usWeightClass that isn't higher than a lighter one's. 900 is the
+    usual top, so Black and Extrablack may share it."""
+    groups: dict = {}
+    for e in evidence:
+        if e.static and not e.error and e.names and e.weight:
+            family, words = e.names[0]
+            text = " ".join(words)
+            m = _WEIGHT_NAME.search(text)
+            rank = _WEIGHT_RANK.get("".join(filter(None, m.groups())) if m else "")
+            if rank:
+                rest = " ".join(_WEIGHT_NAME.sub(" ", text, count=1).split())  # Condensed is compared with Condensed
+                groups.setdefault(family, {}).setdefault(rest, []).append((rank, e.weight[0], Path(e.name or e.path).name))
+    notes = []
+    for family in sorted(groups):
+        for fonts in groups[family].values():
+            hit = next(((a, b) for a, b in combinations(sorted(fonts), 2) if a[0] < b[0] and a[1] >= b[1] and b[1] < 900), None)
+            if hit:
+                (_, light, lighter), (_, heavy, heavier) = hit
+                notes.append(f"{heavier} has weight number {heavy}, and the lighter {lighter} has {light}")
+                break
+    return notes
 
 
 def load_overrides(path: Optional[str] = None) -> list:
@@ -576,4 +629,4 @@ def decide_slopes(paths: Iterable[str]) -> list[SlopeDecision]:
     return resolve_slopes([gather_evidence(str(p)) for p in paths])
 
 
-__all__ = ["load_overrides", "clear_decisions", "decide_slopes", "FontEvidence", "SlopeDecision", "gather_evidence", "resolve_slopes", "family_key", "filename_slope"]
+__all__ = ["is_bold", "weight_order_notes", "load_overrides", "clear_decisions", "decide_slopes", "FontEvidence", "SlopeDecision", "gather_evidence", "resolve_slopes", "family_key", "filename_slope"]

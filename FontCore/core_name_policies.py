@@ -45,7 +45,6 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from dataclasses import dataclass
 from typing import Any, Optional, Dict, List, TYPE_CHECKING
 
 # New imports for enhanced functionality
@@ -126,15 +125,12 @@ def detect_compound_modifier_patterns(
 
 RE_VARIABLE_TOKENS = re.compile(r"\b(Variable|VF|GX|Flex)\b", re.I)
 
-# Words ID1 leaves out: the RIBBI words. Every other word is an ordinary style word and stays in ID1.
+# Words ID1 leaves out, because ID2 says them. Every other word is an ordinary style word and stays in ID1.
 _ID1_DROPPED_WORDS = frozenset({"regular", "italic", "bold"})
 
-# A measured italic angle at or beyond this many degrees (forward or back) means a slanted face.
-ITALIC_ANGLE_FLOOR = 2.0
-
-
-def id1_style(style: str | None) -> str | None:
-    """Style words for ID1: drop only the exact words Regular, Italic and Bold.
+def id1_style(style: str | None, *, italic: bool = True) -> str | None:
+    """Style words for ID1: drop only the exact words Regular, Italic and Bold. ``italic`` is False when ID2 doesn't say
+    Italic: the word stays then, or the font would share its short names with its upright.
 
     No slope vocabulary: Oblique, Cursive, Backslanted and every other word stay, so ID1 + ID2 stay
     unique (ID2 says Italic for all of them). Roman, Book, Normal, Plain, Medium, Light and Text stay too.
@@ -142,72 +138,8 @@ def id1_style(style: str | None) -> str | None:
     style = normalize_empty(style)
     if is_empty(style):
         return None
-    kept = [w for w in str(style).split() if w.lower() not in _ID1_DROPPED_WORDS]
+    kept = [w for w in str(style).split() if w.lower() not in _ID1_DROPPED_WORDS or not italic and w.lower() == "italic"]
     return normalize_empty(" ".join(kept))
-
-
-@dataclass(frozen=True)
-class RibbiDecision:
-    """ID2 and the style it implies: one of Regular, Italic, Bold, Bold Italic."""
-
-    subfamily: str
-    bold: bool
-    italic: bool
-    notes: tuple[str, ...] = ()
-
-
-# A style with one of these words is an Italic, whatever its angle: upright italics exist. Reverse is not here, it can also
-# mean white on black.
-_SLOPE_LIKE = {"italic", "oblique", "slanted", "slant", "backslanted", "backslant", "inclined", "reclined", "cursive",
-               "corsiva", "kursiv", "rotalic", "tiltalic", "retalic"}
-
-_FS_ITALIC, _FS_BOLD = 0x0001, 0x0020
-_MAC_BOLD, _MAC_ITALIC = 0x0001, 0x0002
-
-
-def decide_ribbi(
-    style: str | None,
-    *,
-    fs_selection: int = 0,
-    mac_style: int = 0,
-    italic_angle: float | None = None,
-) -> RibbiDecision:
-    """Decide ID2 from the name, then the flags, then the italic angle.
-
-    The name wins. A style that says anything (a weight, Regular, a width) is never turned Italic by
-    the angle alone: a slanted upright-named design (a script, a banner) is not an italic variant.
-
-    - Bold: the word Bold in the style. Flags decide only when the style says nothing at all.
-      usWeightClass is not used (it is not always 700).
-    - Italic: a slope word in the style (Italic, Oblique, Cursive, ...). When the style says nothing at all, the
-      flags decide, then a measured angle with |angle| >= ITALIC_ANGLE_FLOOR (forward or back slants). A
-      slope word is never demoted by a flat angle, and a slanted font whose name says nothing about slope
-      keeps Regular; both return a note instead.
-    """
-    text = normalize_empty(style) or ""
-    words = {w.lower() for w in text.split()}
-    says_nothing = not words
-
-    bold = "bold" in words
-    if not bold and says_nothing:
-        bold = bool(fs_selection & _FS_BOLD or mac_style & _MAC_BOLD)
-
-    notes: list[str] = []
-    slanted = italic_angle is not None and abs(italic_angle) >= ITALIC_ANGLE_FLOOR
-    slope_words = words & _SLOPE_LIKE
-    italic = bool(slope_words)
-    # The flags and the angle can add Italic only when the style says nothing. Any other style (a weight, Regular, a
-    # width, or a bespoke word like Bulky) is an upright name, so a slanted design keeps Regular: a script is
-    # not an italic variant, and an unknown word next to an Italic sibling must not collide with it.
-    if says_nothing:
-        italic = bool(fs_selection & _FS_ITALIC or mac_style & _MAC_ITALIC) or slanted
-    if slanted and not italic:
-        notes.append(f"the italic angle is {italic_angle:g} degrees but the name does not say Italic")
-    if slope_words and italic_angle is not None and not slanted:
-        notes.append(f"the name says {min(slope_words).capitalize()} but the italic angle is {italic_angle:g} degrees")
-
-    subfamily = "Bold Italic" if bold and italic else "Bold" if bold else "Italic" if italic else "Regular"
-    return RibbiDecision(subfamily, bold, italic, tuple(notes))
 
 
 def normalize_subfamily_term(
@@ -437,6 +369,7 @@ def build_id1(
     variable_family_override: str | None = None,
     variable_slots: "VariableFilenameSlots | None" = None,
     use_filename_normalization: bool = True,
+    italic: bool = True,
 ) -> str:
     """Construct ID1 (Family) string with policy."""
     if variable_slots is not None:
@@ -454,7 +387,7 @@ def build_id1(
         return join_nonempty(strip_variable_tokens(base) or base, "Variable")
 
     # ID1 keeps every style word except Regular, Italic and Bold (no slope vocabulary)
-    style_eff = id1_style(join_nonempty(style, slope))
+    style_eff = id1_style(join_nonempty(style, slope), italic=italic)
 
     # Asterisks are preserved in ID1 (no sanitization needed)
     return join_nonempty(family, modifier, style_eff)
@@ -547,9 +480,6 @@ __all__ = [
     "build_id16",
     "build_id17",
     "id1_style",
-    "decide_ribbi",
-    "RibbiDecision",
-    "ITALIC_ANGLE_FLOOR",
     "detect_compound_modifier_patterns",
     # ID2
     "allowed_id2_subfamilies",
