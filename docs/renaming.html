@@ -46,7 +46,8 @@
     <p>
       Variable fonts get the house form, <code>Family-{Extras}Variable{Slope}</code>, built from the filename and the font's tables
       rather than from the name records alone. Whether the slope is free, Upright or Italic comes from the font's tables,
-      decided the same way in every tool.
+      decided the same way in every tool. A font called <code>ProbeVariable-Medium</code> becomes <code>Probe-VariableUpright</code>:
+      the style it opens in isn't part of the name.
     </p>
     <pre><code>fontrenamer --variable-only -n -r fonts/   # rename only the variable fonts</code></pre>
     <p>

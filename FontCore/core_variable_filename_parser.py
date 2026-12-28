@@ -485,25 +485,44 @@ def format_variable_filename(slots: VariableFilenameSlots) -> str:
     return f"{left}-{right}"
 
 
+_RE_MARKER_IN_FAMILY = re.compile(r"[\s_-]*(?:Variable|VARIABLE|(?<![A-Za-z])variable)[\s_-]*")
+
+
+def _family_without_marker(family_raw: str) -> tuple[str, str]:
+    """(family, style words) of a family part that holds the marker: ``ProbeObliqueVariable`` and ``ProbeVariableOblique``
+    -> ("Probe", "Oblique"). Text after the marker that isn't all style words belongs to the family (``ProbeVariableSerif``)."""
+    before, *rest = _RE_MARKER_IN_FAMILY.split(family_raw)
+    after = "".join(rest)
+    if not rest:
+        return family_raw, ""
+    if not before or _classify_after_variable(after)[-1]:
+        return before + after, ""
+    family, slope = _peel_trailing_term(before, {"Upright", "Italic", "Oblique", "Slanted", "Slant"})
+    return family, (slope or "") + after
+
+
 def slots_from_plain_filename(input_name: str, *, strip_extension: bool = True) -> VariableFilenameSlots:
-    """Slots for a variable font whose filename has no variable marker (``Probe-Regular.ttf``).
+    """Slots for a variable font with a static style in its filename (``Probe-Regular.ttf``, ``ProbeVariable-Regular.ttf``).
 
     Only the family, locked optical size and locked width are read; what varies comes from the font's tables.
     """
     input_name = _without_copy_suffix(input_name, strip_extension=strip_extension)
     parsed = parse_filename(input_name, strip_extension=strip_extension)
-    stem = parsed.family_raw or ""
-    stem, peeled_width = _peel_trailing_term(stem, ALL_WIDTH_TERMS)
+    family_raw, style = _family_without_marker(parsed.family_raw or "")
+    stem, peeled_width = _peel_trailing_term(family_raw, ALL_WIDTH_TERMS)
     stem, peeled_optical = _peel_trailing_term(stem, ALL_OPTICAL_TERMS)
-    _axes, weight, _slope, _upright, _free, _bespoke = _classify_after_variable(parsed.subfamily_raw or "")
+    weight = _classify_after_variable(style + (parsed.subfamily_raw or ""))[1]
+    _axes, _weight, slope, upright, _free, _bespoke = _classify_after_variable(style)
     if weight and weight.lower() in ("regular", "normal"):
         weight = None  # the default style word of a plain filename (Widget-Regular), not a locked weight: it is read, never written
     return VariableFilenameSlots(
-        root_family=format_pascal_words(stem) or parsed.family,
+        root_family=format_pascal_words(stem) or (parsed.family if family_raw else ""),
         optical=_format_peeled_term(peeled_optical),
         width=_format_peeled_term(peeled_width),
         weight=weight,  # a weight the plain filename states (Dummy-Regular); the tables decide whether it applies
-        family_text=parsed.family_raw or None,
+        slope=slope,
+        upright=upright,
+        family_text=family_raw or None,
         width_in_family=peeled_width is not None,
     )
 
@@ -631,7 +650,7 @@ def resolve_variable_slots(filepath: str, *, name: Optional[str] = None, slope_d
         return slots if slots_usable_for_policy(slots) else None
     if not traits.is_variable or traits.no_free_axes:
         return None  # a font whose every axis is locked is static in effect
-    if slots is None:
+    if slots is None or slots.dialect == VariableFilenameDialect.INVERTED:
         slots = slots_from_plain_filename(basename)
     if table_family and _placeholder_family(slots):
         slots = replace(slots, root_family=table_family, family_text=table_family.replace(" ", ""))

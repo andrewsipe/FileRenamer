@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- A variable font with `Variable` in the family part of its filename now gets the house form: `ProbeVariable-Medium` becomes `Probe-VariableUpright`. Before, it was named from its PostScript name.
+
 ### Changed
 - With `-v`, each rename is one line: the old and new name stand beside the label. In a narrow window the new name goes right under the old one.
 
