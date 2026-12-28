@@ -1,6 +1,8 @@
 # Changelog
 
-## [Unreleased]
+## [0.14.4] - 2026-12-28
+
+FontCore 0.28.0 vendored (see `FontCore/VENDOR.md`).
 
 ### Changed
 - The name of a variable font no longer says so twice. `VF` at the end of the family goes (`ProbeVF-Variable` becomes `Probe-Variable`), and so does a second `Variable` (`ProbeVariable-WidthVariable` becomes `Probe-WidthVariable`).
