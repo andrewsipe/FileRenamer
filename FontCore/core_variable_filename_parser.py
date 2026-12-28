@@ -293,7 +293,7 @@ def _split_subfamily_on_variable(subfamily_raw: str) -> tuple[str, str]:
         return s, ""
 
     before = s[: match.start()]
-    after = s[match.end() :]
+    after = re.sub(r"(?i)variable", "", s[match.end() :])  # Variable-VF says it twice
     return before, after
 
 
@@ -368,6 +368,7 @@ def parse_variable_filename(
                 break
 
     # Peel width then optical from family stem (end-first: width closer to hyphen)
+    family_raw, style = _family_without_marker(family_raw)
     stem = family_raw
     peeled_width: Optional[str] = None
     peeled_optical: Optional[str] = None
@@ -384,7 +385,7 @@ def parse_variable_filename(
     width = subfamily_width or _format_peeled_term(peeled_width)
 
     # Classify after-Variable tokens: {Axes}{Weight}{Slope}, anything else is bespoke
-    axes, weight, slope, upright, slope_free, bespoke = _classify_after_variable(after_raw)
+    axes, weight, slope, upright, slope_free, bespoke = _classify_after_variable(style + after_raw)
     axes = _merge_axes(before_axes, axes)
 
     return VariableFilenameSlots(
@@ -485,7 +486,10 @@ def format_variable_filename(slots: VariableFilenameSlots) -> str:
     return f"{left}-{right}"
 
 
-_RE_MARKER_IN_FAMILY = re.compile(r"[\s_-]*(?:Variable|VARIABLE|(?<![A-Za-z])variable)[\s_-]*")
+# VF counts at the end of the family or before a slope word, never at the start (VFProbe)
+_RE_MARKER_IN_FAMILY = re.compile(
+    r"[\s_-]*(?:(?:Variable|VARIABLE|(?<![A-Za-z])variable)(?:Font)?|(?<!^)VF(?=$|[\s_-]|Upright|Roman|Italic|Oblique|Slant))[\s_-]*"
+)
 
 
 def _family_without_marker(family_raw: str) -> tuple[str, str]:
@@ -650,7 +654,11 @@ def resolve_variable_slots(filepath: str, *, name: Optional[str] = None, slope_d
         return slots if slots_usable_for_policy(slots) else None
     if not traits.is_variable or traits.no_free_axes:
         return None  # a font whose every axis is locked is static in effect
-    if slots is None or slots.dialect == VariableFilenameDialect.INVERTED:
+    # A static style beside the marker (ProbeVariable-Regular, Probe-Medium-Variable): only the family is read. A glued one
+    # (Probe-100Variable) stays unread: it can be the only thing that tells two fonts apart.
+    if slots is None or slots.dialect == VariableFilenameDialect.INVERTED or (
+        not slots.is_valid and re.search(r"(?i)-[^-]+-variable(?![a-z])", basename)
+    ):
         slots = slots_from_plain_filename(basename)
     if table_family and _placeholder_family(slots):
         slots = replace(slots, root_family=table_family, family_text=table_family.replace(" ", ""))
