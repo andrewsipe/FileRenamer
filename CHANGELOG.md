@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- With `-v`, each rename is one line: the old and new name stand beside the label. In a narrow window the new name goes right under the old one.
+
 ## [0.14.2] - 2026-12-22
 
 FontCore 0.24.0 vendored (see `FontCore/VENDOR.md`).

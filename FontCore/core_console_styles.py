@@ -229,17 +229,17 @@ def fmt_bullet_list(items: list[str], indent_level: int = 1) -> str:
 # Basic formatting functions used by StatusIndicator and other components
 
 
-def fmt_change(old_value: str, new_value: str) -> str:
+def fmt_change(old_value: str, new_value: str, gap: str = " ") -> str:
     """
-    Format a change as old → new with visual emphasis on what changed.
+    Format a change as old → new with visual emphasis on what changed. ``gap`` follows the arrow.
 
     Example:
         >>> fmt_change("Demo-Bold", "Sample-Bold")  # doctest: +SKIP
         "Demo-Bold → Sample-Bold"  # (with color: before=turquoise, after=magenta)
     """
     if RICH_AVAILABLE:
-        return f"[value.before]{old_value}[/value.before] {ARROW} [value.after]{new_value}[/value.after]"
-    return f"{old_value} -> {new_value}"
+        return f"[value.before]{old_value}[/value.before] {ARROW}{gap}[value.after]{new_value}[/value.after]"
+    return f"{old_value} ->{gap}{new_value}"
 
 
 def fmt_field(field_name: str, value: str | int) -> str:
@@ -795,11 +795,14 @@ class StatusIndicator:
 
         # Handle old→new changes
         if self.theme["show_change"] and self.old_value and self.new_value:
-            change_text = fmt_change(self.old_value, self.new_value)
+            # With nothing else beside the label, the change goes there. Too long for the window: new name under the old one.
+            beside_label = not self.context_parts and not self.explanation
+            fits = len(f"{indent_str}{self.old_value} → {self.new_value}") <= (get_console().width if RICH_AVAILABLE else 80)
+            change_text = fmt_change(self.old_value, self.new_value, " " if fits or not beside_label else f"\n{indent_str}")
             if self.value_style_override:
                 change_text = self._apply_style(change_text, self.value_style_override)
             # No extra space - indent_str already positions us at the right column
-            return f"\n{indent_str}{change_text}"
+            return change_text if beside_label else f"\n{indent_str}{change_text}"
 
         # Handle single values
         if self.value:
@@ -1070,7 +1073,7 @@ def prompt_confirm(
 ) -> bool:
     """
     Yes/no/quit confirmation with a consistent two-line layout.
-    Accepts a main message and a separate action prompt for the second line.
+    Accepts a main message and a separate action prompt for the second line. An empty message leaves only the prompt.
     Supports 'q' or 'quit' to raise QuitRequested exception when allow_quit=True.
     """
     emit("")  # Leading newline for spacing
@@ -1085,14 +1088,16 @@ def prompt_confirm(
         if RICH_AVAILABLE:
             console_instance = get_console()
             # 1. Print the informational message on its own line
-            console_instance.print(f"{INPUT_LABEL} {message}")
+            if message:
+                console_instance.print(f"{INPUT_LABEL} {message}")
             # 2. Print the action prompt on the next line
             console_instance.print(
                 f"{INPUT_LABEL} {action_prompt} [input][bold]({default_str}): [/bold][/input]",
                 end="",
             )
         else:
-            emit(f"{INPUT_LABEL} {message}")
+            if message:
+                emit(f"{INPUT_LABEL} {message}")
             emit(
                 f"{INPUT_LABEL} {action_prompt} [input][bold]({default_str}): [/bold][/input]",
                 end="",
