@@ -1,6 +1,8 @@
 # Changelog
 
-## [Unreleased]
+## [0.14.3] - 2026-12-28
+
+FontCore 0.28.0 vendored (see `FontCore/VENDOR.md`).
 
 ### Fixed
 - A variable font with `Variable` in the family part of its filename now gets the house form: `ProbeVariable-Medium` becomes `Probe-VariableUpright`. Before, it was named from its PostScript name.
